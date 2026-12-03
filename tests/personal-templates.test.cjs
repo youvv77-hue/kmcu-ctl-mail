@@ -139,4 +139,25 @@ test('HTML download stays independent of removed guidance and fallback visibilit
   x.eval('window.capturedDownload=null;download=(content,name,type)=>{window.capturedDownload={content,name,type}}');x.$('#downloadHtml').click();assert.equal(x.w.capturedDownload.content,x.eval('canonicalSnapshot()'));assert.equal(x.w.capturedDownload.name,'KMCU_메일링_완성본.html');assert.equal(x.w.capturedDownload.type,'text/html;charset=utf-8');assert.equal(x.$('#manualCopyPanel'),null);
  });
 });
+test('legacy information-card lists export with only a marker gutter and explicit line spacing',async()=>{
+ const x=await setup();await closed(x,async()=>{
+  x.eval(`data.headerChoice='none';{
+   const card=data.blocks.find(b=>b.type==='card');
+   const text='첫 번째 안내\\n두 번째 안내';
+   card.rows[0][1]=text;
+   card.richText=JSON.stringify({'row:0:1':{text,html:'<ul style="margin:4px 0 4px 20px;padding-left:24px"><li><strong>첫 번째 안내</strong></li><li>두 번째 안내</li></ul>'}});
+  }`);
+  const exported=x.eval('canonicalSnapshot()');
+  const doc=new x.w.DOMParser().parseFromString(exported,'text/html');
+  const list=[...doc.querySelectorAll('ul')].find(ul=>ul.textContent.includes('첫 번째 안내'));
+  assert.ok(list);
+  assert.equal(list.style.marginLeft,'0px');
+  assert.equal(list.style.paddingLeft,'1.125em');
+  assert.equal(list.style.listStylePosition,'outside');
+  assert.equal(list.querySelectorAll('li').length,2);
+  assert.equal(list.firstElementChild.style.lineHeight,'1.85');
+  assert.equal(list.querySelector('strong').textContent,'첫 번째 안내');
+  assert.ok(!exported.includes('[data-edit-key] ul'));
+ });
+});
 (async()=>{for(const [name,fn] of cases){await fn();passed++;console.log('PASS '+name);}console.log(`${passed} suites passed`);})().catch(error=>{console.error(error);process.exitCode=1;});

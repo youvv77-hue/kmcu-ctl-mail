@@ -309,7 +309,7 @@ const seasonImages={spring:HEADER_SPRING,summer:HEADER_SUMMER,autumn:HEADER_AUTU
 if(forPreview&&!chosenHero)heroBox='<button type="button" data-canvas-main="headerChoice" style="font:14px sans-serif;display:block;margin:12px auto;padding:12px 24px;border:1px dashed #829db5;border-radius:8px;background:#edf4fb;cursor:pointer">+ 헤더 추가</button>'+heroBox;
 let top=`<tr>${td(`<img src="${esc(logo)}" alt="계명문화대학교 교수학습지원센터" width="200" style="display:block;width:200px;max-width:100%;height:auto;border:0">`,'padding:20px 24px 10px')}</tr><tr>${td(heroBox,'padding:0')}</tr>`;
 let bottom=`<tr>${td(`<div style="border-top:1px solid #dfe4ea;margin-bottom:15px"></div><div style="font-size:14px;font-weight:bold;color:${accent}">계명문화대학교 교수학습지원센터</div><div style="font-size:13px;color:#637081;margin-top:7px">CENTER FOR TEACHING AND LEARNING</div>`,'padding:25px 24px 28px')}</tr>`;
-return applyMailTheme(`<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');</style></head><body style="margin:0;padding:0;background:#f3f5f8;font-family:'Malgun Gothic','Apple SD Gothic Neo',Arial,sans-serif;letter-spacing:-0.35px;color:#28303b"><table width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${isN?'#f3f6fa':'#f6f1eb'}"><tr>${td(`<table width="100%" align="center" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:800px;margin:0 auto;text-align:left;background:#fff;border:1px solid #e2e5ea;border-top:6px solid ${accent};border-collapse:separate;border-spacing:0">${top}${content}${bottom}</table>`,'padding:22px 10px;text-align:left;vertical-align:top')}</tr></table></body></html>`)}
+return applyMailTheme(`<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');${forPreview?'[data-edit-key] ul,[data-edit-key] ol{'+richListStyle+'}[data-edit-key] li{'+richListItemStyle+'}':''}</style></head><body style="margin:0;padding:0;background:#f3f5f8;font-family:'Malgun Gothic','Apple SD Gothic Neo',Arial,sans-serif;letter-spacing:-0.35px;color:#28303b"><table width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${isN?'#f3f6fa':'#f6f1eb'}"><tr>${td(`<table width="100%" align="center" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:800px;margin:0 auto;text-align:left;background:#fff;border:1px solid #e2e5ea;border-top:6px solid ${accent};border-collapse:separate;border-spacing:0">${top}${content}${bottom}</table>`,'padding:22px 10px;text-align:left;vertical-align:top')}</tr></table></body></html>`)}
 $('#mainFields').addEventListener('change',e=>{if(e.target.id==='headerChoice'){data.headerChoice=e.target.value;data.useCampusHero=['spring','summer','autumn','winter','campus'].includes(e.target.value);update();}});
 // Preview-only text controls. The exported document always uses build(false).
 let previewEditing=true, previewEditSession=null;
@@ -370,6 +370,9 @@ function normalizeRichColor(value){
  const rgb=/^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/.exec(color);
  return rgb&&rgb.slice(1).every(n=>+n<=255)?'#'+rgb.slice(1).map(n=>(+n).toString(16).padStart(2,'0')).join(''):'';
 }
+// Keep a marker-width gutter, not a paragraph indent. Inline styles also travel with copied mail.
+const richListStyle='margin:0;padding:0 0 0 1.125em;list-style-position:outside;line-height:1.85';
+const richListItemStyle='margin:0;padding:0;line-height:1.85';
 function safeRichHTML(html){
  const root=document.createElement('template');root.innerHTML=String(html);
  const walk=node=>{
@@ -380,7 +383,10 @@ function safeRichHTML(html){
   const color=normalizeRichColor(node.style.color||(node.tagName==='FONT'?node.getAttribute('color'):''));if(color)body='<span style="color:'+color+'">'+body+'</span>';
   const tag=({B:'strong',STRONG:'strong',I:'em',EM:'em',U:'u',S:'s',STRIKE:'s',BR:'br',UL:'ul',OL:'ol',LI:'li',DIV:'div',P:'div'})[node.tagName];
   if(tag==='br')return '<br>';
-  if(tag)return '<'+tag+(tag==='ul'||tag==='ol'?' style="margin:4px 0 4px 20px;padding-left:24px;list-style-position:outside"':'')+'>'+body+'</'+tag+'>';
+  if(tag){
+   const listStyle=tag==='ul'||tag==='ol'?richListStyle:tag==='li'?richListItemStyle:'';
+   return '<'+tag+(listStyle?' style="'+listStyle+'"':'')+'>'+body+'</'+tag+'>';
+  }
   if(node.style.fontWeight==='bold'||+node.style.fontWeight>=700)body='<strong>'+body+'</strong>';
   if(node.style.fontStyle==='italic')body='<em>'+body+'</em>';
   if(node.style.textDecorationLine.includes('underline'))body='<u>'+body+'</u>';
@@ -419,7 +425,6 @@ function toggleBulletList(doc,host){
   const restored=doc.createRange();restored.setStartAfter(a);restored.setEndBefore(b);a.remove();b.remove();selection.removeAllRanges();selection.addRange(restored);
   doc.execCommand('insertUnorderedList',false,null);
  }
- host.querySelectorAll('ul').forEach(list=>{list.style.margin='4px 0 4px 20px';list.style.paddingLeft='24px';list.style.listStylePosition='outside';});
  // Native list conversion may collapse the selection. Keep the original text selection
  // so a following mark or emoji insertion still refers to the same content.
  const position=offset=>{const walker=doc.createTreeWalker(host,NodeFilter.SHOW_TEXT);let last=null;while(walker.nextNode()){last=walker.currentNode;if(offset<=last.length)return [last,offset];offset-=last.length;}return last?[last,last.length]:[host,0];};
