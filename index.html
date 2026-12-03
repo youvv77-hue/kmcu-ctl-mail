@@ -214,6 +214,7 @@ function build(forPreview=false){
 const propertyControl=(block,key,content,label='URL 추가')=>forPreview?`<div data-editor-property-anchor style="display:${key==='url'?'flex':'inline-flex'};align-items:center;${key==='url'?'justify-content:center;':''}gap:6px;flex-wrap:wrap;vertical-align:middle;max-width:100%;margin:0 8px 8px 0"><button type="button" data-canvas-block="${block.id}" data-canvas-prop="${key}" style="font:inherit;font-size:14px;padding:4px 7px;border:1px solid #829db5;border-radius:6px;background:#edf4fb;color:#243244;cursor:pointer;flex:none;margin:0;white-space:nowrap">${label}</button><input data-url-input data-url-block="${block.id}" data-url-key="${key}" aria-label="링크 주소" type="url" inputmode="url" placeholder="https://..." value="${esc(key.startsWith('resource:')?block.links?.[+key.slice(9)]?.[1]??'':key.startsWith('cardRow:')?block.rows?.[+key.slice(8)]?.[3]??'':block[key]??'')}" hidden style="box-sizing:border-box;min-width:120px;max-width:100%;width:260px;padding:6px 8px;border:1px solid #829db5;border-radius:6px;font:14px sans-serif">${key==='url'?content.replace('<table align="center"','<table align="center" style="margin:0"'):content}</div>`:content;
 const editable=(target,key,rendered)=>{
  rendered=richValue(target,key,rendered);
+ if(target.type==='card'&&/^row:\d+:1$/.test(key)&&!(forPreview&&previewEditing))rendered=trimCardBodyEnd(rendered);
  if(!forPreview||!previewEditing)return rendered;
  const inlineCaption=key.startsWith('chip:')||['label','surveyLabel','semester','badge2','chips'].includes(key)||key.startsWith('link:');
  const textLayout=inlineCaption?'display:inline;white-space:inherit;overflow-wrap:inherit;':'display:block;min-height:1.4em;white-space:pre-wrap;overflow-wrap:anywhere;';
@@ -262,13 +263,13 @@ if(b.type==='process'){
  const processTable='<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;border-collapse:collapse"><tr>'+cols.join('')+'</tr></table>';
  content+=`<tr>${td(section+processTitle+processTable+directRowsAdd(b,'rows',forPreview),'padding:15px 18px 18px')}</tr>`;
 }
-if(b.type==='card'){let chips=chipValues(b).map((c,i)=>{const capsule=`<span style="display:inline-block;background-color:${isN?'#e4effa':'#f8ecd8'};color:${isN?'#1f567f':'#915600'};padding:8px 12px;border-radius:9px;font-weight:bold;font-size:13px;margin:0 7px 8px 0;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere">${editable(b,'chip:'+i,esc(c))}</span>`;return forPreview&&previewEditing?'<span data-chip-item style="display:inline-block;max-width:100%">'+capsule+chipControl(b,i,'remove','×')+'</span>':capsule;}).join('')+(forPreview&&previewEditing?chipControl(b,-1,'add','+ 캡슐 추가'):'');let rows=b.rows.map((r,j)=>(b.title==='운영 기준'?`<tr>${td(`<div style="color:${secondary};font-weight:800;border-bottom:1px solid ${border};padding-bottom:8px;margin-bottom:9px">${editable(b,'row:'+j+':0',esc(r[0]))}</div><div style="color:#414956;line-height:1.8">${directCardRowContent(b,j,editable(b,'row:'+j+':1',br(r[1]))+cardRowLink(b,j),forPreview)}</div>`,'padding:9px 2px 12px;vertical-align:top')}</tr>`:`<tr>${td(editable(b,'row:'+j+':0',esc(r[0])),`width:150px;min-width:150px;color:${secondary};font-weight:bold;padding:7px 12px 7px 0;vertical-align:top;white-space:nowrap`)}${td(directCardRowContent(b,j,(r[0]==='참여 방법'&&Object.prototype.hasOwnProperty.call(b,'surveyUrl')?
+if(b.type==='card'){let chips=chipValues(b).map((c,i)=>{const capsule=`<span style="display:inline-block;background-color:${isN?'#e4effa':'#f8ecd8'};color:${isN?'#1f567f':'#915600'};padding:8px 12px;border-radius:9px;font-weight:bold;font-size:13px;margin:0 7px 8px 0;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere">${editable(b,'chip:'+i,esc(c))}</span>`;return forPreview&&previewEditing?'<span data-chip-item style="display:inline-block;max-width:100%">'+capsule+chipControl(b,i,'remove','×')+'</span>':capsule;}).join('')+(forPreview&&previewEditing?chipControl(b,-1,'add','+ 캡슐 추가'):'');const displayedRows=b.rows.slice();if(!(forPreview&&previewEditing))while(displayedRows.length&&displayedRows.at(-1).every(value=>!hasCardText(value)))displayedRows.pop();let rows=displayedRows.map((r,j)=>(b.title==='운영 기준'?`<tr>${td(`<div style="color:${secondary};font-weight:800;border-bottom:1px solid ${border};padding-bottom:8px;margin-bottom:9px">${editable(b,'row:'+j+':0',esc(r[0]))}</div><div style="color:#414956;line-height:1.8">${directCardRowContent(b,j,editable(b,'row:'+j+':1',br(r[1]))+cardRowLink(b,j),forPreview)}</div>`,'padding:9px 2px 12px;vertical-align:top')}</tr>`:`<tr>${td(editable(b,'row:'+j+':0',esc(r[0])),`width:150px;min-width:150px;color:${secondary};font-weight:bold;padding:7px 12px 7px 0;vertical-align:top;white-space:nowrap`)}${td(directCardRowContent(b,j,(r[0]==='참여 방법'&&Object.prototype.hasOwnProperty.call(b,'surveyUrl')?
 `<div style="display:flex;flex-direction:column;align-items:flex-start;gap:12px">
   <div style="line-height:1.7">${editable(b,'row:'+j+':1',br(r[1]))}</div>
   ${propertyControl(b,'surveyUrl',cleanLink(b.surveyUrl)?
   `<a href="${esc(cleanLink(b.surveyUrl))}" target="_blank" style="display:inline-block;background:${accent};color:#ffffff;text-decoration:none;font-weight:800;font-size:14px;line-height:1.2;border-radius:8px;padding:12px 18px;box-shadow:0 1px 0 rgba(0,0,0,.04)">${editable(b,'surveyLabel',esc(b.surveyLabel??'수요조사 참여하기 →'))}</a>`:
   `<span style="display:inline-block;border:1px dashed #d6b8b1;background:#fffaf9;color:#8a6d68;font-weight:700;padding:10px 14px;border-radius:8px">${editable(b,'surveyLabel',esc(b.surveyLabel??'수요조사 참여하기'))} (URL 입력 필요)</span>`)}
-</div>`:editable(b,'row:'+j+':1',br(r[1])))+cardRowLink(b,j),forPreview),'color:#414956;padding:7px 0;vertical-align:top;overflow-wrap:break-word')}</tr>`)).join('');content+=`<tr>${td(section+`<table width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid ${border};border-radius:16px;border-collapse:separate;border-spacing:0;background:${light}"><tr>${td(editable(b,'banner',br(b.banner)),`background:${accent};color:white;border-radius:15px 15px 0 0;padding:17px 20px;font-size:17px;font-weight:800;letter-spacing:-0.6px`)}</tr><tr>${td(chips+`<table width="100%" border="0" cellpadding="0" cellspacing="0" style="font-size:16px;line-height:1.65">${rows}</table>${cardLinks(b,false)}${forPreview?'<div data-card-add-controls style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0">'+directRowsAdd(b,'rows',true)+directRowsAdd(b,'links',true)+'</div>':''}`,'padding:21px')}</tr></table>`,'padding:18px 20px 8px')}</tr>`}
+</div>`:editable(b,'row:'+j+':1',br(r[1])))+cardRowLink(b,j),forPreview),'color:#414956;padding:7px 0;vertical-align:top;overflow-wrap:break-word')}</tr>`)).join('');content+=`<tr>${td(section+`<table width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid ${border};border-radius:16px;border-collapse:separate;border-spacing:0;background:${light}"><tr>${td(editable(b,'banner',br(b.banner)),`background:${accent};color:white;border-radius:15px 15px 0 0;padding:17px 20px;font-size:17px;font-weight:800;letter-spacing:-0.6px`)}</tr><tr>${td(chips+`<table width="100%" border="0" cellpadding="0" cellspacing="0" style="font-size:16px;line-height:1.65">${rows}</table>${cardLinks(b,false)}${forPreview?'<div data-card-add-controls style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0">'+directRowsAdd(b,'rows',true)+directRowsAdd(b,'links',true)+'</div>':''}`,'padding:21px 21px 14px')}</tr></table>`,'padding:18px 20px 8px')}</tr>`}
 if(b.type==='speaker'){
  const photo=(/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=\s]+$/.test(b.photoData||'')?b.photoData:'')||cleanLink(b.photo||'');
  const pic=photo?`<img src="${esc(photo)}" width="116" alt="외부강사 프로필" style="width:116px;height:auto;max-width:100%;border-radius:10px;display:block">`:`<div style="width:100px;height:100px;background:#edf0f2;border-radius:10px;text-align:center;line-height:100px;color:#88909b;font-size:12px">강사 사진</div>`;
@@ -393,6 +394,21 @@ function safeRichHTML(html){
   return body;
  };
  return [...root.content.childNodes].map(walk).join('');
+}
+// Keep intentional spacing between lines, but don't export invisible editor lines at the end.
+function hasCardText(value){return /[^\s\u200b\ufeff]/u.test(String(value??''));}
+function trimCardBodyEnd(html){
+ if(!/<(?:br|div|ul|ol|li|span|strong|em|u|s)\b/i.test(html))return html;
+ const scratch=document.createElement('template');scratch.innerHTML=html;
+ function trimTail(parent){
+  while(parent.lastChild){
+   const tail=parent.lastChild;
+   if(!hasCardText(tail.textContent)){tail.remove();continue;}
+   if(tail.nodeType===1)trimTail(tail);
+   break;
+  }
+ }
+ trimTail(scratch.content);return scratch.innerHTML;
 }
 function richValue(target,key,fallback){const v=readRichMap(target)[key];return v&&v.text===String(readPreviewValue(target,key))?safeRichHTML(v.html):fallback;}
 function saveRichValue(target,key,node,text){const map=readRichMap(target);map[key]={text:String(text),html:safeRichHTML(node.innerHTML)};target.richText=JSON.stringify(map);}
@@ -1377,7 +1393,7 @@ const personalTemplatePanel=document.createElement('section');
 personalTemplatePanel.id='personalTemplatePanel';personalTemplatePanel.className='saved-template-tools';personalTemplatePanel.setAttribute('aria-labelledby','personalTemplateHeading');
 personalTemplatePanel.innerHTML=`<h2 id="personalTemplateHeading">내 템플릿 저장 · 관리</h2>
  <p class="hint">현재 내용을 이름을 붙여 보관하고 다시 사용할 수 있습니다. 이 기기·브라우저에만 저장되며, 브라우저 데이터를 지우면 사라집니다.</p>
- <form id="personalTemplateSaveForm"><label for="personalTemplateName">새 템플릿 이름</label><input id="personalTemplateName" maxlength="80" autocomplete="off" placeholder="예: 교수법 워크숍 · 참여 안내" required><button id="savePersonalTemplate" type="submit">현재 내용을 새 템플릿으로 저장</button></form>
+ <form id="personalTemplateSaveForm"><label for="personalTemplateName">템플릿 이름</label><input id="personalTemplateName" maxlength="80" autocomplete="off" placeholder="예: 교수법 워크숍 · 참여 안내" required><button id="savePersonalTemplate" type="submit">현재 내용을 템플릿으로 저장</button></form>
  <label for="personalTemplateSelect">저장한 내 템플릿</label><select id="personalTemplateSelect" aria-describedby="personalTemplateStatus"></select>
  <div class="personal-template-actions"><button id="loadPersonalTemplate" type="button">불러오기</button><button id="renamePersonalTemplate" type="button">이름 변경</button><button id="deletePersonalTemplate" type="button" class="danger">삭제</button></div>
  <p id="personalTemplateStatus" class="hint" role="status" aria-live="polite"></p>`;
@@ -1432,7 +1448,7 @@ function personalTemplateRefresh({announce=true}={}){
  personalTemplateRender();
  if(announce){
   if(damaged||legacyError)personalTemplateMessage('읽지 못한 저장 항목이 있습니다. 정상 항목만 표시하며 원본 저장 데이터는 변경하지 않았습니다.',true);
-  else personalTemplateMessage(entries.size?`${entries.size}개 저장됨 · 불러온 뒤 편집해도 저장된 템플릿은 바뀌지 않습니다.`:'저장한 템플릿이 없습니다. 현재 내용을 먼저 저장해 보세요.');
+  else personalTemplateMessage(entries.size?`${entries.size}개 저장됨 · 같은 이름으로 저장하면 확인 후 덮어쓸 수 있습니다.`:'저장한 템플릿이 없습니다. 현재 내용을 먼저 저장해 보세요.');
  }
  return true;
 }
@@ -1497,7 +1513,27 @@ function personalTemplateCurrent(entry){
 $('#personalTemplateSaveForm').addEventListener('submit',event=>{
  event.preventDefault();personalTemplateAction(()=>personalTemplateLocked(()=>{
   const name=personalTemplateName($('#personalTemplateName').value);
-  if(!personalTemplateRefresh({announce:false}))return;personalTemplateUniqueName(name);
+  if(!personalTemplateRefresh({announce:false}))return;
+  const matches=[...personalTemplateState.entries.values()].filter(entry=>entry.name.normalize('NFC')===name.normalize('NFC'));
+  const entry=matches.length===1?matches[0]:matches.find(item=>item.key===personalTemplateState.selected);
+  if(matches.length&&!entry)throw Error('같은 이름의 저장본이 여러 개 있습니다. 아래 목록에서 덮어쓸 템플릿을 먼저 선택해 주세요.');
+  if(entry){
+   const document=personalTemplateSnapshot();
+   if(!confirm('저장된 “'+entry.name+'”을 현재 내용으로 덮어쓸까요? 이전 저장 내용은 복구할 수 없습니다.')){
+    personalTemplateMessage('덮어쓰기를 취소했습니다. 기존 템플릿은 그대로 유지됩니다.');return;
+   }
+   const stored=personalTemplateCurrent(entry);
+   if(entry.legacy){
+    stored[entry.name]={...document.data,__kmcuTemplateFamily:document.template};
+    localStorage.setItem(CATALOG_STORAGE_KEY,JSON.stringify(stored));customPrograms=stored;
+   }else{
+    const record={...stored,document,updatedAt:Date.now()};
+    localStorage.setItem(entry.key,JSON.stringify(record));
+   }
+   personalTemplateState.selected=entry.key;
+   if(!personalTemplateRefresh({announce:false}))return;
+   $('#personalTemplateName').value='';personalTemplateMessage('“'+entry.name+'”을 현재 내용으로 덮어써서 저장했습니다.');return;
+  }
   const document=personalTemplateSnapshot(),id=globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),key=PERSONAL_TEMPLATE_PREFIX+id;
   if(localStorage.getItem(key)!==null)throw Error('저장 식별자가 중복되었습니다. 다시 시도해 주세요.');
   const now=Date.now(),record={version:1,id,name,createdAt:now,updatedAt:now,document};

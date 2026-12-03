@@ -6,7 +6,7 @@ const personalTemplatePanel=document.createElement('section');
 personalTemplatePanel.id='personalTemplatePanel';personalTemplatePanel.className='saved-template-tools';personalTemplatePanel.setAttribute('aria-labelledby','personalTemplateHeading');
 personalTemplatePanel.innerHTML=`<h2 id="personalTemplateHeading">내 템플릿 저장 · 관리</h2>
  <p class="hint">현재 내용을 이름을 붙여 보관하고 다시 사용할 수 있습니다. 이 기기·브라우저에만 저장되며, 브라우저 데이터를 지우면 사라집니다.</p>
- <form id="personalTemplateSaveForm"><label for="personalTemplateName">새 템플릿 이름</label><input id="personalTemplateName" maxlength="80" autocomplete="off" placeholder="예: 교수법 워크숍 · 참여 안내" required><button id="savePersonalTemplate" type="submit">현재 내용을 새 템플릿으로 저장</button></form>
+ <form id="personalTemplateSaveForm"><label for="personalTemplateName">템플릿 이름</label><input id="personalTemplateName" maxlength="80" autocomplete="off" placeholder="예: 교수법 워크숍 · 참여 안내" required><button id="savePersonalTemplate" type="submit">현재 내용을 템플릿으로 저장</button></form>
  <label for="personalTemplateSelect">저장한 내 템플릿</label><select id="personalTemplateSelect" aria-describedby="personalTemplateStatus"></select>
  <div class="personal-template-actions"><button id="loadPersonalTemplate" type="button">불러오기</button><button id="renamePersonalTemplate" type="button">이름 변경</button><button id="deletePersonalTemplate" type="button" class="danger">삭제</button></div>
  <p id="personalTemplateStatus" class="hint" role="status" aria-live="polite"></p>`;
@@ -61,7 +61,7 @@ function personalTemplateRefresh({announce=true}={}){
  personalTemplateRender();
  if(announce){
   if(damaged||legacyError)personalTemplateMessage('읽지 못한 저장 항목이 있습니다. 정상 항목만 표시하며 원본 저장 데이터는 변경하지 않았습니다.',true);
-  else personalTemplateMessage(entries.size?`${entries.size}개 저장됨 · 불러온 뒤 편집해도 저장된 템플릿은 바뀌지 않습니다.`:'저장한 템플릿이 없습니다. 현재 내용을 먼저 저장해 보세요.');
+  else personalTemplateMessage(entries.size?`${entries.size}개 저장됨 · 같은 이름으로 저장하면 확인 후 덮어쓸 수 있습니다.`:'저장한 템플릿이 없습니다. 현재 내용을 먼저 저장해 보세요.');
  }
  return true;
 }
@@ -126,7 +126,27 @@ function personalTemplateCurrent(entry){
 $('#personalTemplateSaveForm').addEventListener('submit',event=>{
  event.preventDefault();personalTemplateAction(()=>personalTemplateLocked(()=>{
   const name=personalTemplateName($('#personalTemplateName').value);
-  if(!personalTemplateRefresh({announce:false}))return;personalTemplateUniqueName(name);
+  if(!personalTemplateRefresh({announce:false}))return;
+  const matches=[...personalTemplateState.entries.values()].filter(entry=>entry.name.normalize('NFC')===name.normalize('NFC'));
+  const entry=matches.length===1?matches[0]:matches.find(item=>item.key===personalTemplateState.selected);
+  if(matches.length&&!entry)throw Error('같은 이름의 저장본이 여러 개 있습니다. 아래 목록에서 덮어쓸 템플릿을 먼저 선택해 주세요.');
+  if(entry){
+   const document=personalTemplateSnapshot();
+   if(!confirm('저장된 “'+entry.name+'”을 현재 내용으로 덮어쓸까요? 이전 저장 내용은 복구할 수 없습니다.')){
+    personalTemplateMessage('덮어쓰기를 취소했습니다. 기존 템플릿은 그대로 유지됩니다.');return;
+   }
+   const stored=personalTemplateCurrent(entry);
+   if(entry.legacy){
+    stored[entry.name]={...document.data,__kmcuTemplateFamily:document.template};
+    localStorage.setItem(CATALOG_STORAGE_KEY,JSON.stringify(stored));customPrograms=stored;
+   }else{
+    const record={...stored,document,updatedAt:Date.now()};
+    localStorage.setItem(entry.key,JSON.stringify(record));
+   }
+   personalTemplateState.selected=entry.key;
+   if(!personalTemplateRefresh({announce:false}))return;
+   $('#personalTemplateName').value='';personalTemplateMessage('“'+entry.name+'”을 현재 내용으로 덮어써서 저장했습니다.');return;
+  }
   const document=personalTemplateSnapshot(),id=globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),key=PERSONAL_TEMPLATE_PREFIX+id;
   if(localStorage.getItem(key)!==null)throw Error('저장 식별자가 중복되었습니다. 다시 시도해 주세요.');
   const now=Date.now(),record={version:1,id,name,createdAt:now,updatedAt:now,document};

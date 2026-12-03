@@ -36,11 +36,24 @@ test('local storage reload restores saved list and preserves current draft separ
   assert.equal(keys(y).length,1);assert.equal(y.$('#personalTemplateSelect').options.length,2);select(y,keys(y)[0]);await click(y,'#loadPersonalTemplate');assert.equal(model(y).headline,'원본');
  });
 });
-test('duplicate/empty/overlong names never overwrite; built-in names are independent',async()=>{
- const x=await setup();await closed(x,async()=>{
-  await save(x,'혁신적 교수법');const raw=x.w.localStorage.getItem(keys(x)[0]);await save(x,'혁신적 교수법');assert.equal(keys(x).length,1);assert.equal(x.w.localStorage.getItem(keys(x)[0]),raw);assert.match(status(x),/같은 이름/);
-  await save(x,'   ');assert.equal(keys(x).length,1);await save(x,'x'.repeat(81));assert.equal(keys(x).length,1);
+test('same-name save confirms overwrite and keeps its ID, other templates and built-ins',async()=>{
+ let answer=false,prompts=[];const x=await setup({confirm:question=>{prompts.push(question);return answer;}});await closed(x,async()=>{
+  await save(x,'혁신적 교수법');const key=keys(x)[0],raw=x.w.localStorage.getItem(key);
+  await save(x,'다른 양식');const other=keys(x)[1],otherRaw=x.w.localStorage.getItem(other);
+  x.eval("data.headline='새 내용';data.themePrimary='#193462';update()");const newDoc=model(x);
+  await save(x,' 혁신적 교수법 ');assert.equal(keys(x).length,2);assert.equal(x.w.localStorage.getItem(key),raw);assert.match(status(x),/취소/);assert.match(prompts.at(-1),/덮어쓸까요/);
+  answer=true;await save(x,'혁신적 교수법');assert.match(status(x),/덮어써서 저장/);assert.equal(keys(x).length,2);
+  const result=JSON.parse(x.w.localStorage.getItem(key));assert.equal(result.createdAt,JSON.parse(raw).createdAt);assert.equal(x.w.localStorage.getItem(other),otherRaw);assert.equal(x.$('#personalTemplateSelect').value,key);assert.deepEqual(model(x),newDoc);
+  x.eval("data.headline='저장하지 않은 내용';update()");await click(x,'#loadPersonalTemplate');assert.equal(model(x).headline,'새 내용');assert.equal(model(x).themePrimary,'#193462');
+  await save(x,'   ');await save(x,'x'.repeat(81));assert.equal(keys(x).length,2);
   assert.equal(x.$('#templateSelect').querySelectorAll('option[value="p:혁신적 교수법"]').length,1);
+ });
+});
+test('overwrite does not replace a record changed while the confirmation is open',async()=>{
+ let x,key; x=await setup({confirm:()=>{const record=JSON.parse(x.w.localStorage.getItem(key));record.name='다른 탭에서 바꿈';x.w.localStorage.setItem(key,JSON.stringify(record));return true;}});
+ await closed(x,async()=>{
+  await save(x,'원본');key=keys(x)[0];await save(x,'원본');
+  assert.match(status(x),/다른 탭/);assert.equal(JSON.parse(x.w.localStorage.getItem(key)).name,'다른 탭에서 바꿈');
  });
 });
 test('rename and delete are isolated; canceled dialogs preserve stored/current data',async()=>{
@@ -64,7 +77,7 @@ test('quota failure does not change existing records or current data',async()=>{
  const x=await setup();await closed(x,async()=>{
   await save(x,'원본');const before=model(x),storage=Object.fromEntries(Object.entries(x.w.localStorage));const original=x.w.Storage.prototype.setItem;
   x.w.Storage.prototype.setItem=function(k,v){if(k.startsWith(prefix))throw new x.w.DOMException('Quota','QuotaExceededError');return original.call(this,k,v);};
-  await save(x,'저장 실패');assert.match(status(x),/공간이 부족/);assert.deepEqual(Object.fromEntries(Object.entries(x.w.localStorage)),storage);assert.deepEqual(model(x),before);
+  await save(x,'저장 실패');assert.match(status(x),/공간이 부족/);await save(x,'원본');assert.match(status(x),/공간이 부족/);assert.deepEqual(Object.fromEntries(Object.entries(x.w.localStorage)),storage);assert.deepEqual(model(x),before);
  });
 });
 test('corrupt/unknown records are untouched while valid data remains usable',async()=>{
@@ -95,13 +108,13 @@ test('all built-in families remain renderable with safe final output',async()=>{
   for(const family of ['program','notice','survey']){x.eval(`newTemplate('${family}')`);await save(x,family);await click(x,'#loadPersonalTemplate');assert.equal(x.eval('current'),family);const html=x.eval('build(false)');assert.ok(html.startsWith('<!DOCTYPE html>'));assert.ok(!html.includes('personalTemplate'));assert.ok(!html.includes('contenteditable='));assert.ok(!html.includes('data-direct-row'));assert.ok(x.$('#contextEditor').hidden);}
  });
 });
-test('43 built-in template/header exports match pre-change SHA-256 fixtures',async()=>{
+test('43 built-in exports match the baseline apart from tighter card padding',async()=>{
  const hashes=require('./export-hashes.json'),crypto=require('node:crypto'),x=await setup();await closed(x,async()=>{
   for(const [key,expected] of Object.entries(hashes)){
    const at=key.lastIndexOf(':'),name=key.slice(0,at),header=key.slice(at+1);
    if(['program','notice','survey'].includes(name))x.eval(`newTemplate(${JSON.stringify(name)})`);else x.eval(`loadCatalogProgram(${JSON.stringify(name)},{builtIn:true})`);
    x.eval(`data.headerChoice=${JSON.stringify(header)}`);
-   assert.equal(crypto.createHash('sha256').update(x.eval('build(false)')).digest('hex'),expected,key);
+   assert.equal(crypto.createHash('sha256').update(x.eval('build(false)').replaceAll(';padding:21px 21px 14px"',';padding:21px"')).digest('hex'),expected,key);
   }
  });
 });
@@ -158,6 +171,31 @@ test('legacy information-card lists export with only a marker gutter and explici
   assert.equal(list.firstElementChild.style.lineHeight,'1.85');
   assert.equal(list.querySelector('strong').textContent,'첫 번째 안내');
   assert.ok(!exported.includes('[data-edit-key] ul'));
+ });
+});
+test('card export skips trailing blank lines and rows without changing saved edits or bullet spacing',async()=>{
+ const x=await setup();await closed(x,async()=>{
+  x.eval(`data.headerChoice='none';{
+   const card=data.blocks.find(b=>b.type==='card');
+   card.banner='추후 일정 안내';card.chips='';card.links=[];
+   card.rows=[['심사','12/8~11\\n\\n'],['발표','첫 안내 내용\\n\\n둘째 안내 내용\\n\\n'],['','  ']];
+   card.richText=JSON.stringify({'row:1:1':{text:card.rows[1][1],html:'<ul><li>첫 안내 내용</li><li><br></li><li><strong>둘째 안내 내용</strong><br></li><li>&nbsp;</li></ul><div><br></div>'}});
+   data.blocks=[card];
+  }`);
+  const before=x.eval('JSON.stringify(data)');
+  const doc=new x.w.DOMParser().parseFromString(x.eval('canonicalSnapshot()'),'text/html');
+  const list=[...doc.querySelectorAll('ul')].find(ul=>ul.textContent.includes('첫 안내 내용'));
+  const table=list.closest('table'),cardBody=table.closest('td');
+  assert.equal(cardBody.style.paddingBottom,'14px');
+  assert.equal(cardBody.style.paddingTop,'21px');
+  assert.equal(table.rows.length,2);
+  assert.equal(table.rows[0].cells[1].innerHTML,'12/8~11');
+  assert.equal(list.children.length,3);assert.equal(list.children[1].innerHTML,'<br>');
+  assert.equal(list.lastElementChild.innerHTML,'<strong>둘째 안내 내용</strong>');
+  assert.equal(list.lastElementChild.style.lineHeight,'1.85');
+  assert.equal(list.nextElementSibling,null);
+  assert.equal(x.eval('JSON.stringify(data)'),before);
+  assert.ok(x.eval('build(true)').includes('row:2:1'));
  });
 });
 (async()=>{for(const [name,fn] of cases){await fn();passed++;console.log('PASS '+name);}console.log(`${passed} suites passed`);})().catch(error=>{console.error(error);process.exitCode=1;});
