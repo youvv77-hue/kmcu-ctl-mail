@@ -279,6 +279,7 @@ if(b.type==='speaker'){
  content+=`<tr>${td(section+`<table width="100%" cellspacing="0" cellpadding="0" role="presentation" style="border:1px solid #e5d3c4;border-radius:12px"><tr>${td(forPreview?`<div data-canvas-photo="${b.id}" tabindex="0" role="button" aria-label="강사 사진 파일 선택" style="cursor:pointer">${pic}</div>`:pic,'width:125px;padding:18px 8px 18px 18px;vertical-align:top')}${td(details,'padding:18px 14px 18px 8px;vertical-align:top')}</tr></table>`,'padding:18px 24px 10px')}</tr>`;
 }
 if(b.type==='schedule'){
+ const vertical=scheduleVerticalPlan(b.rows||[]),widths=scheduleWidths(b);
  const trs=(b.rows||[]).map((r,i)=>{
   const isLunch=/중식|점심|식사/.test(r[1]||''),bg=isLunch?'#fff0df':(i%2===0?'#ffffff':'#fbf7f3');
   const layout=scheduleMergeLayout(r);
@@ -288,20 +289,26 @@ if(b.type==='schedule'){
    `font-size:15px;font-weight:${isLunch?'800':'600'};color:${isLunch?'#9a4d22':'#28303b'};vertical-align:top;word-break:keep-all`,
    'width:25%;font-size:14px;color:#626b75;vertical-align:top;word-break:keep-all'
   ];
-  const groups=layout==='left'?[[0,1],[2]]:layout==='right'?[[0],[1,2]]:layout==='all'?[[0,1,2]]:[[0],[1],[2]];
-  const cells=groups.map(group=>{
+  const groups=scheduleGroups(layout).filter(g=>g[0]!==vertical[i-1]);
+  const cells=groups.map((group,cellIndex)=>{
    const col=group[0],stop=group.length;
    const values=group.filter((c,k)=>k===0||(hasCardText(r[c])&&!(c===2&&r[c].trim()==='진행자')));
    const parts=values.map(c=>editable(b,'row:'+i+':'+c,br(r[c]||'')));
+   const stacked=vertical[i]===col;
+   if(stacked&&hasCardText(b.rows[i+1][col]))parts.push(editable(b,'row:'+(i+1)+':'+col,br(b.rows[i+1][col])));
    const contents=forPreview&&previewEditing?parts.join(''):parts.filter(Boolean).join('<br>');
-   const controls=col===0?directRowsControls(b,'rows',i,forPreview):'';
-   const style=baseStyle+(stop>1?cellStyles[col].replace(/^width:[^;]+;/,''):cellStyles[col]);
+   const controls=cellIndex===0?directRowsControls(b,'rows',i,forPreview,vertical):'';
+   const style=baseStyle+(stop>1||widths?cellStyles[col].replace(/^width:[^;]+;/,''):cellStyles[col])+(stacked?';vertical-align:middle':'');
    const cell=td(contents+controls,style);
-   return stop>1?cell.replace('<td ',`<td colspan="${stop}" `):cell;
+   return stacked?cell.replace('<td ','<td rowspan="2" '):stop>1?cell.replace('<td ',`<td colspan="${stop}" `):cell;
   });
   return `<tr>${cells.join('')}</tr>`;
  }).join('');
- const h=`<tr>${td(editable(b,'timeLabel',esc(b.timeLabel??'시간')),`padding:12px 9px;background:${accent};color:#fff;font-weight:800;font-size:15px`)}${td(editable(b,'programLabel',esc(b.programLabel??'프로그램')),`padding:12px 9px;background:${accent};color:#fff;font-weight:800;font-size:15px`)}${td(editable(b,'presenterLabel',esc(b.presenterLabel??'진행자·비고')),`padding:12px 9px;background:${accent};color:#fff;font-weight:800;font-size:15px`)}</tr>`;
+ const h='<tr>'+[['timeLabel','시간'],['programLabel','프로그램'],['presenterLabel','진행자·비고']].map(([key,fallback],index)=>{
+  const resize=forPreview&&previewEditing&&index<2?scheduleResizeHandle(b,index):'';
+  const css='padding:12px 9px;background:'+accent+';color:#fff;font-weight:800;font-size:15px'+(widths?';width:'+widths[index]+'%':'')+(resize?';position:relative':'');
+  return td(editable(b,key,esc(b[key]??fallback))+resize,css);
+ }).join('')+'</tr>';
  content+=`<tr>${td(section+((b.subtitle||(forPreview&&previewEditing))?div(editable(b,'subtitle',br(b.subtitle)),'font-size:20px;font-weight:800;line-height:1.5;margin-bottom:13px;color:#28303b'):'')+`<table width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid ${border};border-collapse:collapse;table-layout:fixed;text-align:left">${h}${trs}</table>${directRowsAdd(b,'rows',forPreview)}`,'padding:18px 20px 10px')}</tr>`;
 }
 if(b.type==='resources'){
@@ -1323,34 +1330,140 @@ function directCardRowContent(block,index,content,forPreview){
 }
 const SCHEDULE_MERGE_OPTIONS=[['','병합 안 함'],['left','왼쪽 두 칸'],['right','오른쪽 두 칸'],['all','세 칸 전체']];
 function scheduleMergeLayout(row){return ['left','right','all'].includes(row?.[3])?row[3]:'';}
+const VERTICAL_OPTIONS=['','0','1','2'];
+function scheduleGroups(layout){return layout==='left'?[[0,1],[2]]:layout==='right'?[[0],[1,2]]:layout==='all'?[[0,1,2]]:[[0],[1],[2]];}
+function scheduleSingle(row,col){return scheduleGroups(scheduleMergeLayout(row)).some(g=>g.length===1&&g[0]===col);}
+function scheduleVerticalPlan(rows){
+ const plan=[];
+ for(let i=0;i<rows.length-1;i++){
+  const value=rows[i][4],col=+value;
+  if(value&&VERTICAL_OPTIONS.includes(value)&&plan[i-1]!==col&&scheduleSingle(rows[i],col)&&scheduleSingle(rows[i+1],col))plan[i]=col;
+ }
+ return plan;
+}
+function setScheduleVertical(row,value){
+ if(value){while(row.length<4)row.push('');row[4]=value;}
+ else if(row.length>=5){row.splice(4,1);if(row[3]==='')row.splice(3,1);}
+}
+function scheduleVerticalControl(block,index,plan){
+ if(!previewEditing||index>=block.rows.length-1)return '';
+ const row=block.rows[index],selected=plan[index];
+ const labels=[block.timeLabel||'첫 번째 열',block.programLabel||'두 번째 열',block.presenterLabel||'세 번째 열'];
+ const options=['<option value="">병합 안 함</option>',...labels.map((label,col)=>{
+  const allowed=plan[index-1]!==col&&plan[index+1]!==col&&scheduleSingle(row,col)&&scheduleSingle(block.rows[index+1],col);
+  return `<option value="${col}"${selected===col?' selected':''}${allowed?'':' disabled'}>${esc(label)}</option>`;
+ })].join('');
+ return `<label style="display:inline-flex;align-items:center;gap:4px;font:12px/1.3 sans-serif;flex-wrap:wrap;color:#43566c">아래 행과 병합 <select aria-label="${index+1}행 아래 행과 병합" data-schedule-vertical data-direct-block="${block.id}" data-direct-index="${index}" data-direct-owner="${directRowToken(data)}" data-direct-token="${directRowToken(row)}" style="max-width:100%;font:inherit;min-height:26px">${options}</select></label>`;
+}
+function scheduleWidths(block){
+ if(!/^[0-9]+(?:[.][0-9]+)?,[0-9]+(?:[.][0-9]+)?,[0-9]+(?:[.][0-9]+)?$/.test(block.columnWidths||''))return null;
+ const widths=block.columnWidths.split(',').map(Number);
+ return widths.every(v=>v>=12&&v<=76)&&Math.abs(widths.reduce((a,b)=>a+b,0)-100)<0.05?widths:null;
+}
+function scheduleResizeHandle(block,index){
+ const label=(index===0?'첫 번째와 두 번째':'두 번째와 세 번째')+' 열 경계선 폭 조정';
+ return `<button type="button" aria-label="${label}" title="드래그해서 열 너비 조정 (←/→ 키, 더블 클릭으로 초기화)" data-schedule-resize="${index}" data-owner="${directRowToken(data)}" data-block="${block.id}" style="position:absolute;z-index:2;right:-7px;top:0;bottom:0;width:14px;border:0;border-radius:0;padding:0;background:transparent;color:white;cursor:col-resize;touch-action:none;user-select:none"><span aria-hidden="true" style="display:block;width:2px;height:60%;margin:auto;background:currentColor;opacity:.65;pointer-events:none"></span></button>`;
+}
 function scheduleMergeControl(block,index){
  if(!previewEditing)return '';
  const row=block.rows[index],selected=scheduleMergeLayout(row);
  const options=SCHEDULE_MERGE_OPTIONS.map(([value,label])=>`<option value="${value}"${value===selected?' selected':''}>${label}</option>`).join('');
  return `<label style="display:inline-flex;align-items:center;gap:4px;font:12px/1.3 sans-serif;flex-wrap:wrap;color:#43566c">가로 병합 <select aria-label="${index+1}행 가로 병합" data-schedule-merge data-direct-block="${block.id}" data-direct-index="${index}" data-direct-owner="${directRowToken(data)}" data-direct-token="${directRowToken(row)}" style="max-width:100%;font:inherit;min-height:26px">${options}</select></label>`;
 }
-function directRowsControls(block,list,index,forPreview){
+function directRowsControls(block,list,index,forPreview,vertical=[]){
  if(!forPreview)return '';
  if(block.type==='card'&&list==='rows')return `<span data-direct-row-tools style="display:inline-flex;flex:none">${directRowButton(block,list,index,'remove','×').replace('type="button"','type="button" aria-label="행 삭제" title="행 삭제"').replace('padding:3px 6px','padding:0 4px')}</span>`;
  const rows=block[list]||[];
  const moves=list==='rows'?directRowButton(block,list,index,'up','↑',index===0)+directRowButton(block,list,index,'down','↓',index===rows.length-1):'';
- return `<div data-direct-row-tools style="display:flex;flex-wrap:wrap;gap:4px;margin:5px 0">${moves}${directRowButton(block,list,index,'remove',list==='links'?'링크 삭제':'행 삭제')}${block.type==='schedule'&&list==='rows'?scheduleMergeControl(block,index):''}</div>`;
+ return `<div data-direct-row-tools style="display:flex;flex-wrap:wrap;gap:4px;margin:5px 0">${moves}${directRowButton(block,list,index,'remove',list==='links'?'링크 삭제':'행 삭제')}${block.type==='schedule'&&list==='rows'?scheduleMergeControl(block,index)+scheduleVerticalControl(block,index,vertical):''}</div>`;
 }
 function directRowsAdd(block,list,forPreview){
  if(!forPreview)return '';
  const limit=block.type==='process'&&(block.rows||[]).length>=4;
  return `<div data-direct-row-tools style="margin-top:8px">${directRowButton(block,list,-1,'add',list==='links'?(block.type==='resources'?'+ 자료 링크 추가':'+ 링크 버튼 추가'):block.type==='process'?'+ 단계 추가':'+ 행 추가',limit)}</div>`;
 }
-function bindDirectRows(doc){
- doc.addEventListener('change',event=>{
-  const control=event.target.closest('[data-schedule-merge]');if(!control||!previewEditing)return;
-  const d=control.dataset,block=data.blocks.find(b=>b.type==='schedule'&&String(b.id)===d.directBlock);
-  const index=+d.directIndex,row=block?.rows?.[index],next=control.value;
-  if(!row||String(directRowToken(data))!==d.directOwner||String(directRowToken(row))!==d.directToken||!SCHEDULE_MERGE_OPTIONS.some(([value])=>value===next))return;
+function bindScheduleResize(doc){
+ let drag=null;
+ const resolve=handle=>{
+  if(!previewEditing||handle.dataset.owner!==String(directRowToken(data)))return null;
+  const block=data.blocks.find(b=>b.type==='schedule'&&String(b.id)===handle.dataset.block);
+  const cells=[...handle.closest('tr').cells],pixels=cells.map(td=>td.getBoundingClientRect().width),size=pixels.reduce((a,b)=>a+b,0);
+  if(!block||cells.length!==3||!size)return null;
+  const widths=scheduleWidths(block)||pixels.map(n=>n*100/size);
+  return {handle,block,cells,size,widths,index:+handle.dataset.scheduleResize,owner:data};
+ };
+ function adjust(state,delta){
+  const i=state.index,widths=[...state.widths];
+  const change=Math.max(12-widths[i],Math.min(widths[i+1]-12,delta));
+  widths[i]+=change;widths[i+1]-=change;
+  return widths.map(n=>+n.toFixed(2));
+ }
+ function paint(state,widths){widths.forEach((n,i)=>state.cells[i].style.width=n+'%');}
+ function commit(state,widths){
+  if(state.owner!==data||!data.blocks.includes(state.block))return;
   finishInlineURL();finishInlineComposition();
   if(previewEditSession){previewEditSession.composing=false;syncPreviewText(previewEditSession);previewEditSession=null;}
-  if(next){while(row.length<3)row.push('');row[3]=next;}
-  else if(scheduleMergeLayout(row))row.splice(3,1);
+  if(widths)state.block.columnWidths=widths.join(',');
+  else delete state.block.columnWidths;
+  renderBlocks();update();
+ }
+ doc.addEventListener('pointerdown',event=>{
+  const handle=event.target.closest('[data-schedule-resize]');
+  if(!handle||event.button!==0)return;
+  const state=resolve(handle);if(!state)return;
+  event.preventDefault();drag={...state,start:event.clientX,id:event.pointerId,original:state.cells.map(c=>c.style.width)};
+  handle.setPointerCapture?.(event.pointerId);
+ });
+ doc.addEventListener('pointermove',event=>{
+  if(!drag||drag.id!==event.pointerId||drag.owner!==data)return;
+  const px=event.clientX-drag.start;
+  if(!drag.next&&Math.abs(px)<2)return;
+  drag.next=adjust(drag,px*100/drag.size);paint(drag,drag.next);
+ });
+ function end(event,cancel=false){
+  if(!drag||drag.id!==event.pointerId)return;
+  const state=drag;drag=null;
+  if(cancel||!state.next){state.original.forEach((v,i)=>state.cells[i].style.width=v);return;}
+  commit(state,state.next);
+ }
+ doc.addEventListener('pointerup',e=>end(e));
+ doc.addEventListener('pointercancel',e=>end(e,true));
+ doc.addEventListener('lostpointercapture',e=>end(e,true));
+ doc.addEventListener('dblclick',event=>{
+  const handle=event.target.closest('[data-schedule-resize]'),state=handle&&resolve(handle);
+  if(state&&state.block.columnWidths){event.preventDefault();commit(state,null);}
+ });
+ doc.addEventListener('keydown',event=>{
+  if(!['ArrowLeft','ArrowRight','Home'].includes(event.key))return;
+  const handle=event.target.closest('[data-schedule-resize]'),state=handle&&resolve(handle);
+  if(!state)return;
+  event.preventDefault();
+  commit(state,event.key==='Home'?null:adjust(state,(event.key==='ArrowLeft'?-1:1)*(event.shiftKey?5:1)));
+  const next=[...doc.querySelectorAll('[data-schedule-resize]')].find(el=>el.dataset.block===state.handle.dataset.block&&+el.dataset.scheduleResize===state.index);
+  next?.focus();
+ });
+}
+function bindDirectRows(doc){
+ bindScheduleResize(doc);
+ doc.addEventListener('change',event=>{
+  const control=event.target.closest('[data-schedule-merge],[data-schedule-vertical]');if(!control||!previewEditing)return;
+  const d=control.dataset,block=data.blocks.find(b=>b.type==='schedule'&&String(b.id)===d.directBlock);
+  const index=+d.directIndex,row=block?.rows?.[index],next=control.value;
+  const vertical=control.hasAttribute('data-schedule-vertical');
+  if(!row||String(directRowToken(data))!==d.directOwner||String(directRowToken(row))!==d.directToken||control.selectedOptions[0]?.disabled)return;
+  if(vertical?(!VERTICAL_OPTIONS.includes(next)||index>=block.rows.length-1):!SCHEDULE_MERGE_OPTIONS.some(([value])=>value===next))return;
+  finishInlineURL();finishInlineComposition();
+  if(previewEditSession){previewEditSession.composing=false;syncPreviewText(previewEditSession);previewEditSession=null;}
+  if(vertical)setScheduleVertical(row,next);
+  else{
+   const oldPlan=scheduleVerticalPlan(block.rows);
+   if(next||row[4]){while(row.length<3)row.push('');row[3]=next;}
+   else if(scheduleMergeLayout(row))row.splice(3,1);
+   for(const anchor of [index-1,index]){
+    const col=oldPlan[anchor];
+    if(col!==undefined&&(!scheduleSingle(block.rows[anchor],col)||!scheduleSingle(block.rows[anchor+1],col)))setScheduleVertical(block.rows[anchor],'');
+   }
+  }
   renderBlocks();update();
  });
  doc.addEventListener('click',event=>{
@@ -1368,6 +1481,7 @@ function bindDirectRows(doc){
   finishInlineComposition();
   if(previewEditSession){previewEditSession.composing=false;syncPreviewText(previewEditSession);previewEditSession=null;}
   if(action==='addButton'||action==='removeButton'){if(block.type!=='card'||list!=='rows')return;if(action==='addButton'){rows[index][2]='자료 다운로드';rows[index][3]='';}else{rows[index].splice(2);const rich=readRichMap(block);delete rich['row:'+index+':2'];block.richText=JSON.stringify(rich);}renderBlocks();update();return;}
+  const previousPairs=block.type==='schedule'?new Map(rows.flatMap((r,i)=>r[4]?[[r,rows[i+1]]]:[])):null;
   const richRows=rows.map((_,i)=>[0,1,2].map(col=>readRichMap(block)[(list==='links'?'link':'row')+':'+i+':'+col]));
   if(action==='add'){
    if(block.type==='process'&&rows.length>=4)return;
@@ -1378,6 +1492,7 @@ function bindDirectRows(doc){
    const next=index+(action==='up'?-1:1);if(next<0||next>=rows.length)return;
    [rows[index],rows[next]]=[rows[next],rows[index]];[richRows[index],richRows[next]]=[richRows[next],richRows[index]];
   }else return;
+  if(previousPairs)rows.forEach((r,i)=>{if(previousPairs.has(r)&&previousPairs.get(r)!==rows[i+1])setScheduleVertical(r,'');});
   const rich=readRichMap(block),prefix=list==='links'?'link:':'row:';Object.keys(rich).filter(k=>k.startsWith(prefix)).forEach(k=>delete rich[k]);richRows.forEach((cols,i)=>cols.forEach((v,col)=>{if(v)rich[prefix+i+':'+col]=v;}));block.richText=JSON.stringify(rich);
   renderBlocks();update();
  });
