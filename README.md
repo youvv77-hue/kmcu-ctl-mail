@@ -24,7 +24,10 @@ sync between computers, browsers, or a downloaded HTML file and the online site.
 Clearing site data removes them. Private browsing may discard them when closed.
 Large or numerous photos may exceed the browser's storage quota. Failed saves
 show an error and preserve both existing templates and the current editor data.
-The separate existing automatic current-work draft still uses IndexedDB.
+The separate automatic current-work draft still uses IndexedDB. It resumes
+content and background but starts with the family’s default primary color
+(program/survey `#CD5251`, LMS notice `#173B64`). Explicitly loading a saved
+personal template still restores that template's own colors.
 
 ## Maintenance
 

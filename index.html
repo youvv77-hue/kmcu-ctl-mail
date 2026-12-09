@@ -214,7 +214,9 @@ function build(forPreview=false){
 const propertyControl=(block,key,content,label='URL 추가')=>forPreview?`<div data-editor-property-anchor style="display:${key==='url'?'flex':'inline-flex'};align-items:center;${key==='url'?'justify-content:center;':''}gap:6px;flex-wrap:wrap;vertical-align:middle;max-width:100%;margin:0 8px 8px 0"><button type="button" data-canvas-block="${block.id}" data-canvas-prop="${key}" style="font:inherit;font-size:14px;padding:4px 7px;border:1px solid #829db5;border-radius:6px;background:#edf4fb;color:#243244;cursor:pointer;flex:none;margin:0;white-space:nowrap">${label}</button><input data-url-input data-url-block="${block.id}" data-url-key="${key}" aria-label="링크 주소" type="url" inputmode="url" placeholder="https://..." value="${esc(key.startsWith('resource:')?block.links?.[+key.slice(9)]?.[1]??'':key.startsWith('cardRow:')?block.rows?.[+key.slice(8)]?.[3]??'':block[key]??'')}" hidden style="box-sizing:border-box;min-width:120px;max-width:100%;width:260px;padding:6px 8px;border:1px solid #829db5;border-radius:6px;font:14px sans-serif">${key==='url'?content.replace('<table align="center"','<table align="center" style="margin:0"'):content}</div>`:content;
 const editable=(target,key,rendered)=>{
  rendered=richValue(target,key,rendered);
- if(target.type==='card'&&/^row:\d+:1$/.test(key)&&!(forPreview&&previewEditing))rendered=trimCardBodyEnd(rendered);
+ if(bulletBodyField(key))rendered=alignTypedBullets(rendered);
+ const compactField=(target.type==='card'&&/^row:\d+:1$/.test(key))||(target.type==='resources'&&['content','afterButton'].includes(key));
+ if(compactField&&!(forPreview&&previewEditing))rendered=trimCardBodyEnd(rendered);
  if(!forPreview||!previewEditing)return rendered;
  const inlineCaption=key.startsWith('chip:')||['label','surveyLabel','semester','badge2','chips'].includes(key)||key.startsWith('link:');
  const textLayout=inlineCaption?'display:inline;white-space:inherit;overflow-wrap:inherit;':'display:block;min-height:1.4em;white-space:pre-wrap;overflow-wrap:anywhere;';
@@ -263,7 +265,7 @@ if(b.type==='process'){
  const processTable='<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;border-collapse:collapse"><tr>'+cols.join('')+'</tr></table>';
  content+=`<tr>${td(section+processTitle+processTable+directRowsAdd(b,'rows',forPreview),'padding:15px 18px 18px')}</tr>`;
 }
-if(b.type==='card'){let chips=chipValues(b).map((c,i)=>{const capsule=`<span style="display:inline-block;background-color:${isN?'#e4effa':'#f8ecd8'};color:${isN?'#1f567f':'#915600'};padding:8px 12px;border-radius:9px;font-weight:bold;font-size:13px;margin:0 7px 8px 0;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere">${editable(b,'chip:'+i,esc(c))}</span>`;return forPreview&&previewEditing?'<span data-chip-item style="display:inline-block;max-width:100%">'+capsule+chipControl(b,i,'remove','×')+'</span>':capsule;}).join('')+(forPreview&&previewEditing?chipControl(b,-1,'add','+ 캡슐 추가'):'');const displayedRows=b.rows.slice();if(!(forPreview&&previewEditing))while(displayedRows.length&&displayedRows.at(-1).every(value=>!hasCardText(value)))displayedRows.pop();let rows=displayedRows.map((r,j)=>(b.title==='운영 기준'?`<tr>${td(`<div style="color:${secondary};font-weight:800;border-bottom:1px solid ${border};padding-bottom:8px;margin-bottom:9px">${editable(b,'row:'+j+':0',esc(r[0]))}</div><div style="color:#414956;line-height:1.8">${directCardRowContent(b,j,editable(b,'row:'+j+':1',br(r[1]))+cardRowLink(b,j),forPreview)}</div>`,'padding:9px 2px 12px;vertical-align:top')}</tr>`:`<tr>${td(editable(b,'row:'+j+':0',esc(r[0])),`width:150px;min-width:150px;color:${secondary};font-weight:bold;padding:7px 12px 7px 0;vertical-align:top;white-space:nowrap`)}${td(directCardRowContent(b,j,(r[0]==='참여 방법'&&Object.prototype.hasOwnProperty.call(b,'surveyUrl')?
+if(b.type==='card'){const chipBackground=themeHex(data.themePrimary)||themeHex(data.themeBackground)?'#f4dfd8':isN?'#e4effa':'#f8ecd8';let chips=chipValues(b).map((c,i)=>{const capsule=`<span style="display:inline-block;background-color:${chipBackground};color:${isN?'#1f567f':'#915600'};padding:8px 12px;border-radius:9px;font-weight:bold;font-size:13px;margin:0 7px 8px 0;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere">${editable(b,'chip:'+i,esc(c))}</span>`;return forPreview&&previewEditing?'<span data-chip-item style="display:inline-block;max-width:100%">'+capsule+chipControl(b,i,'remove','×')+'</span>':capsule;}).join('')+(forPreview&&previewEditing?chipControl(b,-1,'add','+ 캡슐 추가'):'');const displayedRows=b.rows.slice();if(!(forPreview&&previewEditing))while(displayedRows.length&&displayedRows.at(-1).every(value=>!hasCardText(value)))displayedRows.pop();let rows=displayedRows.map((r,j)=>(b.title==='운영 기준'?`<tr>${td(`<div style="color:${secondary};font-weight:800;border-bottom:1px solid ${border};padding-bottom:8px;margin-bottom:9px">${editable(b,'row:'+j+':0',esc(r[0]))}</div><div style="color:#414956;line-height:1.8">${directCardRowContent(b,j,editable(b,'row:'+j+':1',br(r[1]))+cardRowLink(b,j),forPreview)}</div>`,'padding:9px 2px 12px;vertical-align:top')}</tr>`:`<tr>${td(editable(b,'row:'+j+':0',esc(r[0])),`width:150px;min-width:150px;color:${secondary};font-weight:bold;padding:7px 12px 7px 0;vertical-align:top;white-space:nowrap`)}${td(directCardRowContent(b,j,(r[0]==='참여 방법'&&Object.prototype.hasOwnProperty.call(b,'surveyUrl')?
 `<div style="display:flex;flex-direction:column;align-items:flex-start;gap:12px">
   <div style="line-height:1.7">${editable(b,'row:'+j+':1',br(r[1]))}</div>
   ${propertyControl(b,'surveyUrl',cleanLink(b.surveyUrl)?
@@ -277,13 +279,41 @@ if(b.type==='speaker'){
  content+=`<tr>${td(section+`<table width="100%" cellspacing="0" cellpadding="0" role="presentation" style="border:1px solid #e5d3c4;border-radius:12px"><tr>${td(forPreview?`<div data-canvas-photo="${b.id}" tabindex="0" role="button" aria-label="강사 사진 파일 선택" style="cursor:pointer">${pic}</div>`:pic,'width:125px;padding:18px 8px 18px 18px;vertical-align:top')}${td(details,'padding:18px 14px 18px 8px;vertical-align:top')}</tr></table>`,'padding:18px 24px 10px')}</tr>`;
 }
 if(b.type==='schedule'){
- const trs=(b.rows||[]).map((r,i)=>{const isLunch=/중식|점심|식사/.test((r[1]||'')),bg=isLunch?'#fff0df':(i%2===0?'#ffffff':'#fbf7f3');return `<tr>${td(editable(b,'row:'+i+':0',br(r[0]||''))+directRowsControls(b,'rows',i,forPreview),`padding:11px 9px;border-bottom:1px solid ${border};background:${bg};width:28%;font-size:14px;font-weight:700;vertical-align:top;color:#444d59`)}${td(editable(b,'row:'+i+':1',br(r[1]||'')),`padding:11px 9px;border-bottom:1px solid ${border};background:${bg};font-size:15px;font-weight:${isLunch?'800':'600'};color:${isLunch?'#9a4d22':'#28303b'};vertical-align:top;word-break:keep-all`)}${td(editable(b,'row:'+i+':2',br(r[2]||'')),`padding:11px 9px;border-bottom:1px solid ${border};background:${bg};width:25%;font-size:14px;color:#626b75;vertical-align:top;word-break:keep-all`)}</tr>`}).join('');
+ const trs=(b.rows||[]).map((r,i)=>{
+  const isLunch=/중식|점심|식사/.test(r[1]||''),bg=isLunch?'#fff0df':(i%2===0?'#ffffff':'#fbf7f3');
+  const layout=scheduleMergeLayout(r);
+  const baseStyle=`padding:11px 9px;border-bottom:1px solid ${border};background:${bg};`;
+  const cellStyles=[
+   'width:28%;font-size:14px;font-weight:700;vertical-align:top;color:#444d59',
+   `font-size:15px;font-weight:${isLunch?'800':'600'};color:${isLunch?'#9a4d22':'#28303b'};vertical-align:top;word-break:keep-all`,
+   'width:25%;font-size:14px;color:#626b75;vertical-align:top;word-break:keep-all'
+  ];
+  const groups=layout==='left'?[[0,1],[2]]:layout==='right'?[[0],[1,2]]:layout==='all'?[[0,1,2]]:[[0],[1],[2]];
+  const cells=groups.map(group=>{
+   const col=group[0],stop=group.length;
+   const values=group.filter((c,k)=>k===0||(hasCardText(r[c])&&!(c===2&&r[c].trim()==='진행자')));
+   const parts=values.map(c=>editable(b,'row:'+i+':'+c,br(r[c]||'')));
+   const contents=forPreview&&previewEditing?parts.join(''):parts.filter(Boolean).join('<br>');
+   const controls=col===0?directRowsControls(b,'rows',i,forPreview):'';
+   const style=baseStyle+(stop>1?cellStyles[col].replace(/^width:[^;]+;/,''):cellStyles[col]);
+   const cell=td(contents+controls,style);
+   return stop>1?cell.replace('<td ',`<td colspan="${stop}" `):cell;
+  });
+  return `<tr>${cells.join('')}</tr>`;
+ }).join('');
  const h=`<tr>${td(editable(b,'timeLabel',esc(b.timeLabel??'시간')),`padding:12px 9px;background:${accent};color:#fff;font-weight:800;font-size:15px`)}${td(editable(b,'programLabel',esc(b.programLabel??'프로그램')),`padding:12px 9px;background:${accent};color:#fff;font-weight:800;font-size:15px`)}${td(editable(b,'presenterLabel',esc(b.presenterLabel??'진행자·비고')),`padding:12px 9px;background:${accent};color:#fff;font-weight:800;font-size:15px`)}</tr>`;
  content+=`<tr>${td(section+((b.subtitle||(forPreview&&previewEditing))?div(editable(b,'subtitle',br(b.subtitle)),'font-size:20px;font-weight:800;line-height:1.5;margin-bottom:13px;color:#28303b'):'')+`<table width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid ${border};border-collapse:collapse;table-layout:fixed;text-align:left">${h}${trs}</table>${directRowsAdd(b,'rows',forPreview)}`,'padding:18px 20px 10px')}</tr>`;
 }
 if(b.type==='resources'){
-let links=(b.links||[]).map((r,j)=>{let url=mailButtonLink(r[1]);let label=editable(b,'link:'+j+':0',esc(r[0]??'자료 확인하기'));return propertyControl(b,'resource:'+j,(url?`<a href="${esc(url)}" target="_blank" style="display:inline-block;vertical-align:middle;margin:0 8px 8px 0;padding:11px 15px;border-radius:9px;background:${accent};color:#ffffff;font-size:14px;font-weight:bold;text-decoration:none;white-space:nowrap">${label} →</a>`:`<span style="display:inline-block;vertical-align:middle;margin:0 8px 8px 0;padding:11px 15px;border-radius:9px;border:1px dashed ${border};color:#9a5c53;font-size:13px">${label} (링크 미입력)</span>`)+directRowsControls(b,'links',j,forPreview))}).join('');
-content+=`<tr>${td(section+`<table width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${light};border:1px solid ${border};border-radius:14px"><tr>${td(div(editable(b,'content',br(b.content)),'font-size:16px;line-height:1.75;color:#586273;margin-bottom:12px')+`<div style="line-height:1.9;text-align:left;white-space:normal">${links}${directRowsAdd(b,'links',forPreview)}</div>${(b.afterButton||(forPreview&&previewEditing&&Object.prototype.hasOwnProperty.call(b,'afterButton')))?div(editable(b,'afterButton',br(b.afterButton)),'margin-top:13px;font-size:16px;line-height:1.75;color:#586273'):''}`,'padding:18px')}</tr></table>`,'padding:14px 23px 8px')}</tr>`;
+let links=(b.links||[]).map((r,j)=>{let url=mailButtonLink(r[1]);let label=editable(b,'link:'+j+':0',esc(r[0]??'자료 확인하기'));return propertyControl(b,'resource:'+j,(url?`<a href="${esc(url)}" target="_blank" style="display:inline-block;vertical-align:middle;margin:0 8px ${!(forPreview&&previewEditing)&&(b.links||[]).length===1?'0':'8px'} 0;padding:11px 15px;border-radius:9px;background:${accent};color:#ffffff;font-size:14px;font-weight:bold;text-decoration:none;white-space:nowrap">${label} →</a>`:`<span style="display:inline-block;vertical-align:middle;margin:0 8px ${!(forPreview&&previewEditing)&&(b.links||[]).length===1?'0':'8px'} 0;padding:11px 15px;border-radius:9px;border:1px dashed ${border};color:#9a5c53;font-size:13px">${label} (링크 미입력)</span>`)+directRowsControls(b,'links',j,forPreview))}).join('');
+const editingResources=forPreview&&previewEditing;
+const body=editable(b,'content',br(b.content));
+const note=editable(b,'afterButton',br(b.afterButton));
+const linkArea=links+directRowsAdd(b,'links',forPreview);
+const hasCopy=html=>{const parsed=document.createElement('template');parsed.innerHTML=html;return hasCardText(parsed.content.textContent);};
+const copyHtml=editingResources||hasCopy(body)?div(body,'font-size:16px;line-height:1.75;color:#586273'+(linkArea?';margin-bottom:12px':'')):'';
+const noteHtml=hasCopy(note)||(editingResources&&Object.prototype.hasOwnProperty.call(b,'afterButton'))?div(note,'margin-top:13px;font-size:16px;line-height:1.75;color:#586273'):'';
+content+=`<tr>${td(section+`<table width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${light};border:1px solid ${border};border-radius:14px"><tr>${td(copyHtml+(linkArea?`<div style="line-height:1.9;text-align:left;white-space:normal">${linkArea}</div>`:'')+noteHtml,'padding:18px 18px 12px')}</tr></table>`,'padding:14px 23px 8px')}</tr>`;
 }
 if(b.type==='noticeCard'){content+=`<tr>${td(section+`<table width="100%" border="0" cellpadding="0" cellspacing="0" style="border:1px solid ${border};border-radius:14px;background:${light}"><tr>${td(div(editable(b,'banner',br(b.banner??'서비스 중단 기간')), 'font-size:13px;font-weight:800;color:#376c9b;margin-bottom:9px')+div(editable(b,'date',br([(b.date||''),(b.time||'')].filter(Boolean).join(' '))), 'font-size:21px;font-weight:800;line-height:1.5;letter-spacing:-0.7px'),`padding:21px 22px 18px;color:${accent}`)}</tr><tr>${td(`<div style="height:1px;background:${border};margin-bottom:16px"></div><table width="100%" cellpadding="0" cellspacing="0"><tr>${td(editable(b,'reasonTitle',br(b.reasonTitle)),`width:100px;font-weight:bold;color:${secondary};vertical-align:top;font-size:16px`)}${td(editable(b,'reason',br(b.reason)),'color:#414956;font-size:16px;line-height:1.65')}</tr></table>${cardLinks(b)}`,'padding:0 22px 20px')}</tr></table>`,'padding:14px 22px 8px')}</tr>`}
 if(b.type==='callout')content+=`<tr>${td(`<table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid ${border};border-radius:12px;background:${light}"><tr>${td(section+div(editable(b,'content',br(b.content)),'font-size:16px;color:#596370;line-height:1.8'),'padding:17px 19px')}</tr></table>`,'padding:15px 23px')}</tr>`;
@@ -409,6 +439,43 @@ function trimCardBodyEnd(html){
   }
  }
  trimTail(scratch.content);return scratch.innerHTML;
+}
+function bulletBodyField(key){return ['intro','content','afterButton','reason'].includes(key)||/^row:\d+:1$/.test(key);}
+// Typed or pasted bullet characters at line starts use the same hanging indent as toolbar lists.
+function alignTypedBullets(html){
+ if(!html.includes('•'))return html;
+ const scratch=document.createElement('template');scratch.innerHTML=html;
+ const make=(tag,style)=>{const el=document.createElement(tag);el.setAttribute('style',style);return el;};
+ function rewrite(parent){
+  const lines=[];let parts=[];
+  for(const node of [...parent.childNodes]){
+   const tag=node.tagName;
+   if(tag==='BR'){lines.push({parts,br:node});parts=[];}
+   else if(['DIV','P','UL','OL'].includes(tag)){if(parts.length)lines.push({parts});parts=[];if(tag==='DIV'||tag==='P')rewrite(node);lines.push({block:node});}
+   else parts.push(node);
+  }
+  if(parts.length)lines.push({parts});
+  for(const line of lines)if(line.parts)line.marker=line.parts.map(node=>node.textContent).join('').match(/^[ \t\u00a0]*•[ \t\u00a0]*(?=\S)/)?.[0].length||0;
+  if(!lines.some(line=>line.marker))return;
+  const out=document.createDocumentFragment();let list=null;
+  lines.forEach((line,i)=>{
+   if(line.block){list=null;out.append(line.block);return;}
+   if(line.marker){
+    if(!list){list=make('ul',richListStyle);out.append(list);}
+    const item=make('li',richListItemStyle);item.append(...line.parts);
+    let remaining=line.marker;const walker=document.createTreeWalker(item,NodeFilter.SHOW_TEXT);
+    while(remaining&&walker.nextNode()){
+     const text=walker.currentNode,n=Math.min(remaining,text.length);text.deleteData(0,n);remaining-=n;
+    }
+    list.append(item);
+   }else{
+    list=null;out.append(...line.parts);
+    if(line.br&&(!lines[i+1]?.marker||!line.parts.length))out.append(line.br);
+   }
+  });
+  parent.replaceChildren(out);
+ }
+ rewrite(scratch.content);return scratch.innerHTML;
 }
 function richValue(target,key,fallback){const v=readRichMap(target)[key];return v&&v.text===String(readPreviewValue(target,key))?safeRichHTML(v.html):fallback;}
 function saveRichValue(target,key,node,text){const map=readRichMap(target);map[key]={text:String(text),html:safeRichHTML(node.innerHTML)};target.richText=JSON.stringify(map);}
@@ -721,7 +788,8 @@ function bindPreviewEditing(doc){
   // Restore inherited canonical wrapping only after reading the final edit on blur.
   if(node.style)node.style.whiteSpace='pre-wrap';
   // Start with the exact source, including empty values and intentional line breaks.
-  node.innerHTML=richValue(target,key,br(String(readPreviewValue(target,key))));
+  const source=richValue(target,key,br(String(readPreviewValue(target,key))));
+  node.innerHTML=bulletBodyField(key)?alignTypedBullets(source):source;
   const range=doc.createRange();range.selectNodeContents(node);range.collapse(false);
   const selection=doc.getSelection();selection.removeAllRanges();selection.addRange(range);
  });
@@ -1253,12 +1321,20 @@ function directCardRowContent(block,index,content,forPreview){
  if(!forPreview)return content;
  return `<div data-card-row-content style="display:flex;gap:6px;align-items:flex-end"><div style="min-width:0">${content}</div>${directRowsControls(block,'rows',index,true)}</div>`;
 }
+const SCHEDULE_MERGE_OPTIONS=[['','병합 안 함'],['left','왼쪽 두 칸'],['right','오른쪽 두 칸'],['all','세 칸 전체']];
+function scheduleMergeLayout(row){return ['left','right','all'].includes(row?.[3])?row[3]:'';}
+function scheduleMergeControl(block,index){
+ if(!previewEditing)return '';
+ const row=block.rows[index],selected=scheduleMergeLayout(row);
+ const options=SCHEDULE_MERGE_OPTIONS.map(([value,label])=>`<option value="${value}"${value===selected?' selected':''}>${label}</option>`).join('');
+ return `<label style="display:inline-flex;align-items:center;gap:4px;font:12px/1.3 sans-serif;flex-wrap:wrap;color:#43566c">가로 병합 <select aria-label="${index+1}행 가로 병합" data-schedule-merge data-direct-block="${block.id}" data-direct-index="${index}" data-direct-owner="${directRowToken(data)}" data-direct-token="${directRowToken(row)}" style="max-width:100%;font:inherit;min-height:26px">${options}</select></label>`;
+}
 function directRowsControls(block,list,index,forPreview){
  if(!forPreview)return '';
  if(block.type==='card'&&list==='rows')return `<span data-direct-row-tools style="display:inline-flex;flex:none">${directRowButton(block,list,index,'remove','×').replace('type="button"','type="button" aria-label="행 삭제" title="행 삭제"').replace('padding:3px 6px','padding:0 4px')}</span>`;
  const rows=block[list]||[];
  const moves=list==='rows'?directRowButton(block,list,index,'up','↑',index===0)+directRowButton(block,list,index,'down','↓',index===rows.length-1):'';
- return `<div data-direct-row-tools style="display:flex;flex-wrap:wrap;gap:4px;margin:5px 0">${moves}${directRowButton(block,list,index,'remove',list==='links'?'링크 삭제':'행 삭제')}</div>`;
+ return `<div data-direct-row-tools style="display:flex;flex-wrap:wrap;gap:4px;margin:5px 0">${moves}${directRowButton(block,list,index,'remove',list==='links'?'링크 삭제':'행 삭제')}${block.type==='schedule'&&list==='rows'?scheduleMergeControl(block,index):''}</div>`;
 }
 function directRowsAdd(block,list,forPreview){
  if(!forPreview)return '';
@@ -1266,6 +1342,17 @@ function directRowsAdd(block,list,forPreview){
  return `<div data-direct-row-tools style="margin-top:8px">${directRowButton(block,list,-1,'add',list==='links'?(block.type==='resources'?'+ 자료 링크 추가':'+ 링크 버튼 추가'):block.type==='process'?'+ 단계 추가':'+ 행 추가',limit)}</div>`;
 }
 function bindDirectRows(doc){
+ doc.addEventListener('change',event=>{
+  const control=event.target.closest('[data-schedule-merge]');if(!control||!previewEditing)return;
+  const d=control.dataset,block=data.blocks.find(b=>b.type==='schedule'&&String(b.id)===d.directBlock);
+  const index=+d.directIndex,row=block?.rows?.[index],next=control.value;
+  if(!row||String(directRowToken(data))!==d.directOwner||String(directRowToken(row))!==d.directToken||!SCHEDULE_MERGE_OPTIONS.some(([value])=>value===next))return;
+  finishInlineURL();finishInlineComposition();
+  if(previewEditSession){previewEditSession.composing=false;syncPreviewText(previewEditSession);previewEditSession=null;}
+  if(next){while(row.length<3)row.push('');row[3]=next;}
+  else if(scheduleMergeLayout(row))row.splice(3,1);
+  renderBlocks();update();
+ });
  doc.addEventListener('click',event=>{
   const control=event.target.closest('[data-direct-row]');if(!control)return;
   event.preventDefault();event.stopImmediatePropagation?.();
@@ -1359,6 +1446,8 @@ function validDraft(record){try{prepareMailDocument(record);return record.schema
 function applyDraft(record){
  record=prepareMailDocument(record);
  current=record.template;data=clone(record.data);activeCatalogName=record.activeCatalogName||'';detachedTemplateSelection=record.detachedTemplateSelection===true;
+ // Resume the content, not the last primary color. Explicitly loaded templates still keep their own colors.
+ delete data.themePrimary;
  deletedSections=[];refreshUndoButton();data.blocks.forEach(block=>block.id=id());renderAll();
 }
 async function initializeDraft(){
