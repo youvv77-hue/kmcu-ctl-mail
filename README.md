@@ -29,6 +29,20 @@ content and background but starts with the family’s default primary color
 (program/survey `#CD5251`, LMS notice `#173B64`). Explicitly loading a saved
 personal template still restores that template's own colors.
 
+## Schedule table layout
+
+In edit preview, use the upper row’s “아래 행과 병합” menu to join one
+column with the row immediately below. The other cells stay separate. Select
+“병합 안 함” to split again. Horizontal and vertical spans may coexist in
+different cells; a horizontal span that overlaps an existing vertical span
+releases that vertical span without deleting text.
+
+Drag the thin handles in the header to adjust adjacent column widths, or
+focus a handle and press the left/right arrow keys (Shift for larger steps).
+Double-click a handle or press Home to reset the default widths. Template saves
+and draft recovery retain merges and widths; email HTML contains the layout
+but not the editing controls.
+
 ## Maintenance
 
 `personal-templates.js` is the editable source of the personal-template feature.

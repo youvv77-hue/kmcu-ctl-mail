@@ -290,4 +290,48 @@ test('horizontal schedule merges work in every template, keep real text and surv
  });
  const y=await setup({db});await closed(y,async()=>{assert.equal(model(y).blocks[0].rows[1][3],'left');assert.equal(model(y).blocks[0].rows[1][2],'확정 장소');});
 });
+test('vertical schedule merges and column widths survive save/reload without changing other cells',async()=>{
+ const {IDBFactory}=require('fake-indexeddb'),db=new IDBFactory();
+ const x=await setup({db});await closed(x,async()=>{
+  const parsed=preview=>new x.w.DOMParser().parseFromString(x.eval('build('+preview+')'),'text/html');
+  const control=(selector,value,event='change')=>{
+   const doc=parsed(true),el=doc.querySelector(selector);assert.ok(el);x.w.bindDirectRows(doc);
+   if(event==='click')el.click();
+   else {el.value=value;el.dispatchEvent(new x.w.Event(event,{bubbles:true}));}
+  };
+  const cfg="[aria-label='1행 아래 행과 병합']";
+  for(const family of ['program','notice','survey']){
+   x.eval("newTemplate('"+family+"');data.headerChoice='none';data.blocks=[{id:id(),type:'schedule',title:'교육일정',timeLabel:'구분',rows:[['대면 교육 및 자격 시험','1차','장소 A'],['','2차','장소 B'],['기타','안내','-','right']]}];update()");
+   control(cfg,'0');
+   const doc=parsed(false),cell=doc.querySelector('td[rowspan="2"]');
+   assert.equal(cell.textContent,'대면 교육 및 자격 시험');
+   assert.equal(cell.parentElement.cells[1].textContent,'1차');
+   assert.deepEqual([...cell.parentElement.nextElementSibling.cells].map(c=>c.textContent),['2차','장소 B']);
+   assert.equal(doc.querySelector('[data-schedule-vertical],[data-schedule-resize]'),null);
+   control(cfg,'');assert.equal(parsed(false).querySelector('[rowspan]'),null);
+   control(cfg,'0');
+   control('[aria-label="2행 가로 병합"]','left');
+   assert.equal(parsed(false).querySelector('[rowspan]'),null);
+   control('[aria-label="2행 가로 병합"]','');
+   assert.equal(parsed(false).querySelector('[rowspan]'),null);
+   control(cfg,'0');
+   control('[data-direct-row="down"][data-direct-index="1"]',null,'click');
+   assert.equal(parsed(false).querySelector('[rowspan]'),null);
+   control('[data-direct-row="up"][data-direct-index="2"]',null,'click');
+   control(cfg,'0');
+   x.eval("data.blocks[0].columnWidths='22,48,30';update()");
+   const table=parsed(false).querySelector('td[rowspan="2"]').closest('table');
+   assert.deepEqual([...table.rows[0].cells].map(c=>c.style.width),['22%','48%','30%']);
+  }
+  await save(x,'세로 병합과 열 너비');
+  x.eval("delete data.blocks[0].columnWidths;data.blocks[0].rows[0].splice(3);update()");
+  await click(x,'#loadPersonalTemplate');assert.equal(model(x).blocks[0].columnWidths,'22,48,30');
+  assert.equal(model(x).blocks[0].rows[0][4],'0');
+  await x.eval('flushDraft()');
+ });
+ const y=await setup({db});await closed(y,async()=>{
+  assert.equal(model(y).blocks[0].columnWidths,'22,48,30');
+  assert.equal(model(y).blocks[0].rows[0][4],'0');
+ });
+});
 (async()=>{for(const [name,fn] of cases){await fn();passed++;console.log('PASS '+name);}console.log(`${passed} suites passed`);})().catch(error=>{console.error(error);process.exitCode=1;});
