@@ -1349,11 +1349,11 @@ function scheduleVerticalControl(block,index,plan){
  if(!previewEditing||index>=block.rows.length-1)return '';
  const row=block.rows[index],selected=plan[index];
  const labels=[block.timeLabel||'첫 번째 열',block.programLabel||'두 번째 열',block.presenterLabel||'세 번째 열'];
- const options=['<option value="">병합 안 함</option>',...labels.map((label,col)=>{
+ const options=['<option value="">'+(selected===undefined?'세로 병합':'세로 병합 안 함')+'</option>',...labels.map((label,col)=>{
   const allowed=plan[index-1]!==col&&plan[index+1]!==col&&scheduleSingle(row,col)&&scheduleSingle(block.rows[index+1],col);
-  return `<option value="${col}"${selected===col?' selected':''}${allowed?'':' disabled'}>${esc(label)}</option>`;
+  return `<option value="${col}"${selected===col?' selected':''}${allowed?'':' disabled'}>세로: ${esc(label)}</option>`;
  })].join('');
- return `<label style="display:inline-flex;align-items:center;gap:4px;font:12px/1.3 sans-serif;flex-wrap:wrap;color:#43566c">아래 행과 병합 <select aria-label="${index+1}행 아래 행과 병합" data-schedule-vertical data-direct-block="${block.id}" data-direct-index="${index}" data-direct-owner="${directRowToken(data)}" data-direct-token="${directRowToken(row)}" style="max-width:100%;font:inherit;min-height:26px">${options}</select></label>`;
+ return scheduleMergeSelect(block,index,'아래 행과 병합','data-schedule-vertical',options);
 }
 function scheduleWidths(block){
  if(!/^[0-9]+(?:[.][0-9]+)?,[0-9]+(?:[.][0-9]+)?,[0-9]+(?:[.][0-9]+)?$/.test(block.columnWidths||''))return null;
@@ -1367,15 +1367,22 @@ function scheduleResizeHandle(block,index){
 function scheduleMergeControl(block,index){
  if(!previewEditing)return '';
  const row=block.rows[index],selected=scheduleMergeLayout(row);
- const options=SCHEDULE_MERGE_OPTIONS.map(([value,label])=>`<option value="${value}"${value===selected?' selected':''}>${label}</option>`).join('');
- return `<label style="display:inline-flex;align-items:center;gap:4px;font:12px/1.3 sans-serif;flex-wrap:wrap;color:#43566c">가로 병합 <select aria-label="${index+1}행 가로 병합" data-schedule-merge data-direct-block="${block.id}" data-direct-index="${index}" data-direct-owner="${directRowToken(data)}" data-direct-token="${directRowToken(row)}" style="max-width:100%;font:inherit;min-height:26px">${options}</select></label>`;
+ const options=SCHEDULE_MERGE_OPTIONS.map(([value,label])=>`<option value="${value}"${value===selected?' selected':''}>${value?'가로: '+label:selected?'가로 병합 안 함':'가로 병합'}</option>`).join('');
+ return scheduleMergeSelect(block,index,'가로 병합','data-schedule-merge',options);
+}
+function scheduleMergeSelect(block,index,label,attr,options){
+ return `<select aria-label="${index+1}행 ${label}" title="${label}" ${attr} data-direct-block="${block.id}" data-direct-index="${index}" data-direct-owner="${directRowToken(data)}" data-direct-token="${directRowToken(block.rows[index])}" style="flex:1 1 0;min-width:0;width:0;max-width:114px;font:12px/1.3 sans-serif;min-height:27px;box-sizing:border-box">${options}</select>`;
+}
+function scheduleMergeTools(block,index,plan){
+ if(!previewEditing)return '';
+ return `<div data-schedule-merge-tools style="flex:1 1 100%;display:flex;flex-wrap:nowrap;align-items:center;gap:4px;min-width:0;max-width:100%">${scheduleMergeControl(block,index)}${scheduleVerticalControl(block,index,plan)}</div>`;
 }
 function directRowsControls(block,list,index,forPreview,vertical=[]){
  if(!forPreview)return '';
  if(block.type==='card'&&list==='rows')return `<span data-direct-row-tools style="display:inline-flex;flex:none">${directRowButton(block,list,index,'remove','×').replace('type="button"','type="button" aria-label="행 삭제" title="행 삭제"').replace('padding:3px 6px','padding:0 4px')}</span>`;
  const rows=block[list]||[];
  const moves=list==='rows'?directRowButton(block,list,index,'up','↑',index===0)+directRowButton(block,list,index,'down','↓',index===rows.length-1):'';
- return `<div data-direct-row-tools style="display:flex;flex-wrap:wrap;gap:4px;margin:5px 0">${moves}${directRowButton(block,list,index,'remove',list==='links'?'링크 삭제':'행 삭제')}${block.type==='schedule'&&list==='rows'?scheduleMergeControl(block,index)+scheduleVerticalControl(block,index,vertical):''}</div>`;
+ return `<div data-direct-row-tools style="display:flex;flex-wrap:wrap;gap:4px;margin:5px 0">${moves}${directRowButton(block,list,index,'remove',list==='links'?'링크 삭제':'행 삭제')}${block.type==='schedule'&&list==='rows'?scheduleMergeTools(block,index,vertical):''}</div>`;
 }
 function directRowsAdd(block,list,forPreview){
  if(!forPreview)return '';
