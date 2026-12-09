@@ -108,7 +108,7 @@ test('all built-in families remain renderable with safe final output',async()=>{
   for(const family of ['program','notice','survey']){x.eval(`newTemplate('${family}')`);await save(x,family);await click(x,'#loadPersonalTemplate');assert.equal(x.eval('current'),family);const html=x.eval('build(false)');assert.ok(html.startsWith('<!DOCTYPE html>'));assert.ok(!html.includes('personalTemplate'));assert.ok(!html.includes('contenteditable='));assert.ok(!html.includes('data-direct-row'));assert.ok(x.$('#contextEditor').hidden);}
  });
 });
-test('43 built-in exports match the baseline apart from tighter card padding',async()=>{
+test('43 built-in exports match the verified layout snapshots, allowing the earlier card padding change',async()=>{
  const hashes=require('./export-hashes.json'),crypto=require('node:crypto'),x=await setup();await closed(x,async()=>{
   for(const [key,expected] of Object.entries(hashes)){
    const at=key.lastIndexOf(':'),name=key.slice(0,at),header=key.slice(at+1);
@@ -197,5 +197,97 @@ test('card export skips trailing blank lines and rows without changing saved edi
   assert.equal(x.eval('JSON.stringify(data)'),before);
   assert.ok(x.eval('build(true)').includes('row:2:1'));
  });
+});
+test('refresh restores the local draft except its primary color, keeping the LMS default',async()=>{
+ const {IDBFactory}=require('fake-indexeddb');
+ for(const [family,primary] of [['program','#cd5251'],['survey','#cd5251'],['notice','#173b64']]){
+  const db=new IDBFactory(),x=await setup({db});let saved;
+  await closed(x,async()=>{
+   x.eval(`newTemplate('${family}');data.headline='기존 작성 내용';data.themePrimary='#cc0000';data.themeBackground='#818f81';update()`);
+   await x.eval('flushDraft()');
+   saved=normalized(model(x));assert.equal(saved.themePrimary,'#cc0000');
+  });
+  const y=await setup({db});await closed(y,async()=>{
+   assert.equal(y.eval('current'),family);assert.equal(y.eval('themeSettings().primary'),primary);
+   const expected={...saved};delete expected.themePrimary;
+   assert.deepEqual(normalized(model(y)),expected);
+   assert.equal((await y.eval('readDraft()')).data.themePrimary,'#cc0000');
+  });
+ }
+});
+test('information card capsules keep a visible tint on custom themes in preview and export',async()=>{
+ const x=await setup();await closed(x,async()=>{
+  for(const family of ['program','notice']){
+   x.eval(`newTemplate('${family}');data.headerChoice='none';data.themePrimary='#cd5251';data.themeBackground='#ffffff';data.blocks[0].type='card';data.blocks[0].rows=[];data.blocks[0].chips=['중식제공','새 캡슐'].join(String.fromCharCode(10));update()`);
+   const tint=x.eval('themeSettings().secondaryCapsule'),surface=x.eval('themeSettings().surface');
+   assert.notEqual(tint,surface);
+   for(const withTools of [true,false]){
+    const doc=new x.w.DOMParser().parseFromString(x.eval(`build(${withTools})`),'text/html');
+    const chips=[...doc.querySelectorAll('span[style]')].filter(el=>el.style.borderRadius==='9px'&&['중식제공','새 캡슐'].includes(el.textContent.trim()));
+    assert.equal(chips.length,2);
+    for(const chip of chips)assert.match(chip.getAttribute('style'),new RegExp('background-color:'+tint));
+   }
+  }
+ });
+});
+test('resource export removes trailing blank content and empty below-button notes',async()=>{
+ const x=await setup();await closed(x,async()=>{
+  x.eval(`data.headerChoice='none';const r={id:id(),type:'resources',title:'관련 자료',content:'안내자료를 확인해 주세요.'+String.fromCharCode(10).repeat(3),afterButton:' '+String.fromCharCode(10),links:[['Microsoft AI-901 자격증과정 안내자료','https://example.com/guide']]};
+  r.richText=JSON.stringify({content:{text:r.content,html:'<b>안내자료</b>를 확인해 주세요.<div><br></div><div>&nbsp;</div>'},afterButton:{text:r.afterButton,html:'<div><br></div>'}});data.blocks=[r];update()`);
+  const before=JSON.stringify(model(x));
+  const doc=new x.w.DOMParser().parseFromString(x.eval('build(false)'),'text/html');
+  const link=[...doc.querySelectorAll('a')].find(a=>a.href==='https://example.com/guide');
+  const cell=link.closest('td');
+  assert.equal(cell.style.paddingBottom,'12px');assert.equal(link.style.marginBottom,'0px');
+  assert.equal(cell.children.length,2);assert.equal(cell.querySelectorAll('br').length,0);
+  assert.equal(cell.firstElementChild.querySelector('strong').textContent,'안내자료');
+  assert.ok(x.eval('build(true)').includes('data-edit-key="afterButton"'));
+  x.eval("data.blocks[0].afterButton='실제 추가 안내';update()");
+  const withNote=new x.w.DOMParser().parseFromString(x.eval('build(false)'),'text/html');
+  assert.ok(withNote.body.textContent.includes('실제 추가 안내'));
+  assert.deepEqual(JSON.parse(before).blocks[0].links,model(x).blocks[0].links);
+ });
+});
+test('typed bullet paragraphs become hanging-indent lists without changing adjacent copy or saved text',async()=>{
+ const x=await setup();await closed(x,async()=>{
+  x.eval(`data.headerChoice='none';const r={id:id(),type:'callout',title:'신청 전 확인사항',content:['먼저 확인','• 길게 작성된 첫 번째 설명입니다.','• 둘째 항목은 줄이 바뀌어도 글자에 맞아야 합니다.','기간 • 장소는 그대로'].join(String.fromCharCode(10))};data.blocks=[r];update()`);
+  const before=JSON.stringify(model(x));
+  for(const stage of [true,false]){
+   const doc=new x.w.DOMParser().parseFromString(x.eval(`build(${stage})`),'text/html');
+   const ul=[...doc.querySelectorAll('ul')].find(e=>e.textContent.includes('첫 번째'));
+   assert.equal(ul.style.listStylePosition,'outside');assert.equal(ul.style.paddingLeft,'1.125em');
+   assert.deepEqual([...ul.children].map(e=>e.textContent),['길게 작성된 첫 번째 설명입니다.','둘째 항목은 줄이 바뀌어도 글자에 맞아야 합니다.']);
+   assert.equal(ul.firstElementChild.style.lineHeight,'1.85');assert.ok(doc.body.textContent.includes('기간 • 장소는 그대로'));
+  }
+  assert.equal(JSON.stringify(model(x)),before);
+  assert.match(x.eval(`alignTypedBullets('<div>• <strong>강조</strong></div>')`),/<strong>강조<\/strong>/);
+  const native='<ul><li>원래 목록 • 항목</li></ul>';assert.equal(x.w.alignTypedBullets(native),native);
+ });
+});
+test('horizontal schedule merges work in every template, keep real text and survive save/reload',async()=>{
+ const {IDBFactory}=require('fake-indexeddb'),db=new IDBFactory();
+ const x=await setup({db});await closed(x,async()=>{
+  const parsed=preview=>new x.w.DOMParser().parseFromString(x.eval(`build(${preview})`),'text/html');
+  function change(option){
+   const doc=parsed(true);
+   const control=doc.querySelector('[aria-label="2행 가로 병합"]');assert.ok(control);
+   x.w.bindDirectRows(doc);control.value=option;control.dispatchEvent(new x.w.Event('change',{bubbles:true}));
+  }
+  function row(){const doc=parsed(false);assert.equal(doc.querySelector('[data-schedule-merge]'),null);return [...doc.querySelectorAll('tr')].find(tr=>tr.cells[0]?.firstChild?.textContent==='기타사항');}
+  for(const family of ['program','notice','survey']){
+   x.eval(`newTemplate('${family}');data.headerChoice='none';data.blocks=[{id:id(),type:'schedule',title:'교육일정',rows:[['교육','1월 14일','쉐턱관'],['기타사항','총 교육시간 20시간','진행자']]}];update()`);
+   change('right');let r=row();assert.equal(r.cells.length,2);assert.equal(r.cells[1].colSpan,2);assert.equal(r.cells[1].textContent,'총 교육시간 20시간');
+   assert.deepEqual(model(x).blocks[0].rows[1],['기타사항','총 교육시간 20시간','진행자','right']);
+   change('all');r=row();assert.equal(r.cells[0].colSpan,3);assert.match(r.cells[0].textContent,/총 교육시간 20시간/);
+   change('');r=row();assert.equal(r.cells.length,3);assert.equal(r.cells[2].textContent,'진행자');
+   x.eval("data.blocks[0].rows[1][2]='확정 장소';update()");
+   change('right');r=row();assert.equal(r.cells[1].colSpan,2);assert.ok(r.cells[1].innerHTML.includes('<br>확정 장소'));
+   change('left');r=row();assert.equal(r.cells[0].colSpan,2);assert.equal(r.cells[1].textContent,'확정 장소');
+  }
+  await save(x,'병합 일정표');x.eval("data.blocks[0].rows[1].splice(3,1);update()");
+  await click(x,'#loadPersonalTemplate');assert.equal(model(x).blocks[0].rows[1][3],'left');
+  await x.eval('flushDraft()');
+ });
+ const y=await setup({db});await closed(y,async()=>{assert.equal(model(y).blocks[0].rows[1][3],'left');assert.equal(model(y).blocks[0].rows[1][2],'확정 장소');});
 });
 (async()=>{for(const [name,fn] of cases){await fn();passed++;console.log('PASS '+name);}console.log(`${passed} suites passed`);})().catch(error=>{console.error(error);process.exitCode=1;});
