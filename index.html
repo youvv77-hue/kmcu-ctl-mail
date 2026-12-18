@@ -215,9 +215,9 @@ const propertyControl=(block,key,content,label='URL 추가')=>forPreview?`<div d
 const editable=(target,key,rendered)=>{
  rendered=richValue(target,key,rendered);
  if(bulletBodyField(key))rendered=alignTypedBullets(rendered);
- const compactField=(target.type==='card'&&/^row:\d+:1$/.test(key))||(target.type==='resources'&&['content','afterButton'].includes(key));
- if(compactField&&!(forPreview&&previewEditing))rendered=trimCardBodyEnd(rendered);
- if(!forPreview||!previewEditing)return rendered;
+ // Use the same cleanup for every card/section in final preview and exported mail.
+ // Leave the live contenteditable markup and the saved draft untouched.
+ if(!forPreview||!previewEditing)return target.type?trimCardBodyEnd(rendered):rendered;
  const inlineCaption=key.startsWith('chip:')||['label','surveyLabel','semester','badge2','chips'].includes(key)||key.startsWith('link:');
  const textLayout=inlineCaption?'display:inline;white-space:inherit;overflow-wrap:inherit;':'display:block;min-height:1.4em;white-space:pre-wrap;overflow-wrap:anywhere;';
  const block=target===data?'main':String(target.id);
@@ -324,7 +324,7 @@ content+=`<tr>${td(section+`<table width="100%" cellpadding="0" cellspacing="0" 
 }
 if(b.type==='noticeCard'){content+=`<tr>${td(section+`<table width="100%" border="0" cellpadding="0" cellspacing="0" style="border:1px solid ${border};border-radius:14px;background:${light}"><tr>${td(div(editable(b,'banner',br(b.banner??'서비스 중단 기간')), 'font-size:13px;font-weight:800;color:#376c9b;margin-bottom:9px')+div(editable(b,'date',br([(b.date||''),(b.time||'')].filter(Boolean).join(' '))), 'font-size:21px;font-weight:800;line-height:1.5;letter-spacing:-0.7px'),`padding:21px 22px 18px;color:${accent}`)}</tr><tr>${td(`<div style="height:1px;background:${border};margin-bottom:16px"></div><table width="100%" cellpadding="0" cellspacing="0"><tr>${td(editable(b,'reasonTitle',br(b.reasonTitle)),`width:100px;font-weight:bold;color:${secondary};vertical-align:top;font-size:16px`)}${td(editable(b,'reason',br(b.reason)),'color:#414956;font-size:16px;line-height:1.65')}</tr></table>${cardLinks(b)}`,'padding:0 22px 20px')}</tr></table>`,'padding:14px 22px 8px')}</tr>`}
 if(b.type==='callout')content+=`<tr>${td(`<table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid ${border};border-radius:12px;background:${light}"><tr>${td(section+div(editable(b,'content',br(b.content)),'font-size:16px;color:#596370;line-height:1.8'),'padding:17px 19px')}</tr></table>`,'padding:15px 23px')}</tr>`;
-if(b.type==='button'){let u=mailButtonLink(b.url);content+=`<tr>${td(section+div(editable(b,'content',br(b.content)),'font-size:16px;color:#596370;line-height:1.7;margin-bottom:16px')+propertyControl(b,'url',(u?`<table align="center" cellpadding="0" cellspacing="0" border="0"><tr>${td(`<a href="${esc(u)}" target="_blank" style="display:inline-block;padding:15px 29px;color:#ffffff;font-weight:bold;font-size:15px;text-decoration:none">${editable(b,'label',br(b.label))}</a>`,`background:${accent};border-radius:25px;text-align:center`)}</tr></table>`:div(`버튼 URL이 비어 있습니다. 편집창에 링크를 입력하면 여기에 '${editable(b,'label',br(b.label))}' 버튼이 표시됩니다.`,`font-size:12px;color:#a65f54;background:#f9eee9;padding:12px`))),'padding:22px 24px 12px')}</tr>`}
+if(b.type==='button'){let u=mailButtonLink(b.url),body=editable(b,'content',br(b.content));content+=`<tr>${td(section+(body?div(body,'font-size:16px;color:#596370;line-height:1.7;margin-bottom:16px'):'')+propertyControl(b,'url',(u?`<table align="center" cellpadding="0" cellspacing="0" border="0"><tr>${td(`<a href="${esc(u)}" target="_blank" style="display:inline-block;padding:15px 29px;color:#ffffff;font-weight:bold;font-size:15px;text-decoration:none">${editable(b,'label',br(b.label))}</a>`,`background:${accent};border-radius:25px;text-align:center`)}</tr></table>`:div(`버튼 URL이 비어 있습니다. 편집창에 링크를 입력하면 여기에 '${editable(b,'label',br(b.label))}' 버튼이 표시됩니다.`,`font-size:12px;color:#a65f54;background:#f9eee9;padding:12px`))),'padding:22px 24px 12px')}</tr>`}
  if(forPreview){const fragment=content.slice(canvasStart);content=content.slice(0,canvasStart)+canvasBlockControls(b)+fragment.replace(/<tr>/g,`<tr data-canvas-block="${b.id}">`);}
 }
 if(forPreview&&data.blocks.length)content=`<tr><td style="padding:12px 24px"><label style="font:14px sans-serif">영역 추가 <select style="font:14px sans-serif" data-inline-add="start" aria-label="메일 첫 영역 앞에 항목 추가">${$('#addType').innerHTML}</select></label></td></tr>`+content;
@@ -435,7 +435,8 @@ function safeRichHTML(html){
 // Keep intentional spacing between lines, but don't export invisible editor lines at the end.
 function hasCardText(value){return /[^\s\u200b\ufeff]/u.test(String(value??''));}
 function trimCardBodyEnd(html){
- if(!/<(?:br|div|ul|ol|li|span|strong|em|u|s)\b/i.test(html))return html;
+ if(!hasCardText(html))return '';
+ if(!/<(?:br|div|ul|ol|li|span|strong|em|u|s)\b|&(?:nbsp|#0*160|#x0*a0);/i.test(html))return html;
  const scratch=document.createElement('template');scratch.innerHTML=html;
  function trimTail(parent){
   while(parent.lastChild){
