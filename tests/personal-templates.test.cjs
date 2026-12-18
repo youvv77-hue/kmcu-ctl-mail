@@ -248,6 +248,48 @@ test('resource export removes trailing blank content and empty below-button note
   assert.deepEqual(JSON.parse(before).blocks[0].links,model(x).blocks[0].links);
  });
 });
+test('all output card types remove invisible end spacing and keep intentional body formatting',async()=>{
+ const x=await setup();await closed(x,async()=>{
+  x.eval(`{
+   data.headerChoice='none';
+   const tail=String.fromCharCode(10,10,160,8203);
+   const rich='<ul><li>배정된 일자를 확인해 주세요.</li><li><strong>참여가 어려우면 미리 연락해 주세요.</strong><br></li><li>&nbsp;</li></ul><div><br></div>';
+   const r='본문'+tail;
+   const blocks=[
+    {type:'callout',title:'기타사항',content:r},
+    {type:'text',title:'일반 안내',content:'첫 문단'+String.fromCharCode(10,10)+'둘째 문단'+tail},
+    {type:'noticeCard',banner:'LMS 안내',reasonTitle:'사유',reason:'시스템 점검'+tail},
+    {type:'speaker',title:'강사 소개',name:'테스트 강사'+tail,content:'강사 소개 본문'+tail},
+    {type:'process',title:'절차',rows:[['1단계','진행 설명'+tail]]},
+    {type:'schedule',title:'일정',rows:[['14:00'+tail,'대면 교육'+tail,'강의실'+tail]]},
+    {type:'card',banner:'정보 카드',rows:[['제출','제출 설명'+tail,'행 버튼','https://example.com/row']]},
+    {type:'resources',title:'자료',content:'참고 자료 설명'+tail,afterButton:'버튼 아래 안내'+tail,links:[['자료 링크','https://example.com/guide']]},
+    {type:'button',title:'신청',content:tail,label:'신청하기',url:'https://example.com/apply'},
+    {type:'contact',title:'문의',person:'담당자 이름',phone:'012-123-4567'}
+   ];
+   blocks[0].richText=JSON.stringify({content:{text:r,html:rich}});
+   data.blocks=blocks.map(b=>({...b,id:id()}));
+  }`);
+  const before=JSON.stringify(model(x));
+  const doc=new x.w.DOMParser().parseFromString(x.eval('canonicalSnapshot()'),'text/html');
+  const list=doc.querySelector('ul'),items=[...list.children];
+  assert.equal(items.length,2);
+  assert.equal(items[1].innerHTML,'<strong>참여가 어려우면 미리 연락해 주세요.</strong>');
+  assert.equal(list.parentElement.lastChild,list);
+  assert.equal(list.style.lineHeight,'1.85');
+  assert.ok(doc.body.innerHTML.includes('첫 문단<br><br>둘째 문단'));
+  for(const text of ['둘째 문단','시스템 점검','테스트 강사','강사 소개 본문','진행 설명','14:00','대면 교육','강의실','제출 설명','참고 자료 설명','버튼 아래 안내']){
+   assert.ok(doc.body.textContent.includes(text),text);
+   assert.ok(!doc.body.innerHTML.includes(text+'<br>'),text);
+  }
+  for(const suffix of ['row','guide','apply'])assert.ok(doc.querySelector('a[href="https://example.com/'+suffix+'"]'));
+  const buttonOuter=doc.querySelector('a[href="https://example.com/apply"]').closest('table').closest('td');
+  assert.ok(![...buttonOuter.children].some(node=>node.style.marginBottom==='16px'));
+  const editing=new x.w.DOMParser().parseFromString(x.eval('build(true)'),'text/html');
+  assert.equal(editing.querySelector('[data-edit-key="content"] ul').children.length,3);
+  assert.equal(JSON.stringify(model(x)),before);
+ });
+});
 test('typed bullet paragraphs become hanging-indent lists without changing adjacent copy or saved text',async()=>{
  const x=await setup();await closed(x,async()=>{
   x.eval(`data.headerChoice='none';const r={id:id(),type:'callout',title:'신청 전 확인사항',content:['먼저 확인','• 길게 작성된 첫 번째 설명입니다.','• 둘째 항목은 줄이 바뀌어도 글자에 맞아야 합니다.','기간 • 장소는 그대로'].join(String.fromCharCode(10))};data.blocks=[r];update()`);
