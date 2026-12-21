@@ -108,13 +108,18 @@ test('all built-in families remain renderable with safe final output',async()=>{
   for(const family of ['program','notice','survey']){x.eval(`newTemplate('${family}')`);await save(x,family);await click(x,'#loadPersonalTemplate');assert.equal(x.eval('current'),family);const html=x.eval('build(false)');assert.ok(html.startsWith('<!DOCTYPE html>'));assert.ok(!html.includes('personalTemplate'));assert.ok(!html.includes('contenteditable='));assert.ok(!html.includes('data-direct-row'));assert.ok(x.$('#contextEditor').hidden);}
  });
 });
-test('43 built-in exports match the verified layout snapshots, allowing the earlier card padding change',async()=>{
+test('43 built-in exports match verified layout snapshots except intended card padding and link position',async()=>{
  const hashes=require('./export-hashes.json'),crypto=require('node:crypto'),x=await setup();await closed(x,async()=>{
   for(const [key,expected] of Object.entries(hashes)){
    const at=key.lastIndexOf(':'),name=key.slice(0,at),header=key.slice(at+1);
    if(['program','notice','survey'].includes(name))x.eval(`newTemplate(${JSON.stringify(name)})`);else x.eval(`loadCatalogProgram(${JSON.stringify(name)},{builtIn:true})`);
    x.eval(`data.headerChoice=${JSON.stringify(header)}`);
-   assert.equal(crypto.createHash('sha256').update(x.eval('build(false)').replaceAll(';padding:21px 21px 14px"',';padding:21px"')).digest('hex'),expected,key);
+   // Reverse only the intended aligned-link row and the earlier padding change
+   // so every other byte remains covered by the existing verified snapshots.
+   const canonical=x.eval('build(false)')
+    .replace(/<tr><td style="letter-spacing:-0\.35px;padding:0"><\/td><td style="letter-spacing:-0\.35px;padding:0;vertical-align:top;text-align:left;overflow-wrap:break-word;line-height:normal">([\s\S]*?)<\/td><\/tr><\/table>/g,'</table>$1')
+    .replaceAll(';padding:21px 21px 14px"',';padding:21px"');
+   assert.equal(crypto.createHash('sha256').update(canonical).digest('hex'),expected,key);
   }
  });
 });
@@ -171,6 +176,41 @@ test('legacy information-card lists export with only a marker gutter and explici
   assert.equal(list.firstElementChild.style.lineHeight,'1.85');
   assert.equal(list.querySelector('strong').textContent,'첫 번째 안내');
   assert.ok(!exported.includes('[data-edit-key] ul'));
+ });
+});
+test('card-level CTA begins in the same content column in the mail and preview',async()=>{
+ const x=await setup();await closed(x,async()=>{
+  for(const family of ['program','notice','survey']){
+   x.eval(`newTemplate('${family}');data.headerChoice='none';data.blocks=[
+    {id:id(),type:'card',title:'프로그램 개요',banner:'프로그램 개요 및 신청방법',chips:'종일 워크숍',rows:[['운영일시','1월 6일'],['신청방법','아래 웹페이지로 접속 후 신청하기'],['','']],links:[['워크숍 상세 일정 확인하기','https://example.com/apply'],['추가 자료','https://example.com/guide']]},
+    {id:id(),type:'card',title:'운영 기준',banner:'운영 기준',rows:[['주의','잠시 확인','행 전용 링크','https://example.com/row']],links:[['전체 안내','https://example.com/standard']]},
+    {id:id(),type:'card',title:'링크 모음',banner:'링크 모음',rows:[],links:[['자료','https://example.com/empty']]},
+    {id:id(),type:'card',title:'링크 없는 카드',banner:'링크 없는 카드',rows:[['기타','추가 안내']],links:[]}
+   ];update()`);
+   const before=JSON.stringify(model(x));
+   for(const editing of [false,true]){
+    const doc=new x.w.DOMParser().parseFromString(x.eval('build('+editing+')'),'text/html');
+    const cta=doc.querySelector('a[href="https://example.com/apply"]');
+    const table=cta.closest('table'),linkRow=cta.closest('tr'),labelRow=[...table.rows].find(r=>r.cells[0]?.textContent==='신청방법');
+    assert.equal(linkRow.cells.length,2);
+    assert.equal(linkRow.cells[0].textContent,'');
+    assert.equal(cta.closest('td').cellIndex,labelRow.cells[1].cellIndex);
+    assert.equal(cta.closest('td').style.paddingLeft,'0px');
+    assert.equal(labelRow.cells[1].style.paddingLeft,'0px');
+    assert.equal(linkRow.cells[1],doc.querySelector('a[href="https://example.com/guide"]').closest('td'));
+    if(editing){
+     assert.equal(cta.parentElement.firstElementChild,cta);
+     assert.ok(cta.parentElement.querySelector('[data-canvas-prop="resource:0"]'));
+     assert.ok(cta.parentElement.querySelector('[data-direct-row="remove"]'));
+    }else assert.equal(table.rows.length,3);
+    for(const suffix of ['standard','empty']){
+     const link=doc.querySelector('a[href="https://example.com/'+suffix+'"]');
+     assert.equal(link.closest('td').querySelector('table').parentElement,link.closest('td'));
+    }
+    const local=doc.querySelector('a[href="https://example.com/row"]');assert.ok(local.closest('td').textContent.includes('잠시 확인'));
+   }
+   assert.equal(JSON.stringify(model(x)),before);
+  }
  });
 });
 test('card export skips trailing blank lines and rows without changing saved edits or bullet spacing',async()=>{
